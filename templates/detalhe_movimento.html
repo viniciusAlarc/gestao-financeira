@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load financas_extra %}
+
+{% block titulo %}Lançamento{% endblock %}
+
+{% block conteudo %}
+<header class="pagina-cabecalho">
+  <div>
+    <h1 class="olho">Lançamento</h1>
+    <p class="mes-atual">{{ movimento.data|date:"d/m/Y" }}</p>
+  </div>
+</header>
+
+<section class="bloco">
+  <p class="valor-grande {% if movimento.tipo == 'despesa' %}valor-despesa{% else %}valor-receita{% endif %}">
+    {% if movimento.tipo == 'despesa' %}-{% elif movimento.tipo == 'receita' %}+{% endif %}{{ movimento.valor|dinheiro }}
+  </p>
+  <p class="movimento-meta">
+    {{ movimento.categoria.nome }} ·
+    {% if movimento.criado_por %}Lançado por {{ movimento.criado_por.username }}{% else %}Importado{% endif %}
+  </p>
+  {% if movimento.descricao %}<p>{{ movimento.descricao }}</p>{% endif %}
+  <p class="nota">{{ motivo }}</p>
+  {% if movimento.pode_ser_desfeito %}
+  <form method="post" action="{% url 'financas:desfazer_movimento' movimento.pk %}" onsubmit="return confirm('Desfazer este lançamento?');">
+    {% csrf_token %}
+    <button type="submit" class="botao-perigo">Desfazer lançamento</button>
+  </form>
+  {% endif %}
+</section>
+
+<p class="voltar"><a href="{% url 'financas:lancamentos' %}?mes={{ movimento.data|date:'Y-m' }}">Voltar para lançamentos</a></p>
+{% endblock %}

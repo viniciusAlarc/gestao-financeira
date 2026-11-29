@@ -23,5 +23,14 @@
   <button type="submit" class="botao-primario">Salvar</button>
 </form>
 
+{% if movimento.pode_ser_desfeito %}
+<div class="movimento-acoes">
+  <form method="post" action="{% url 'financas:desfazer_movimento' movimento.pk %}" onsubmit="return confirm('Desfazer este lançamento?');">
+    {% csrf_token %}
+    <button type="submit" class="botao-perigo">Desfazer lançamento</button>
+  </form>
+</div>
+{% endif %}
+
 <p class="voltar"><a href="{% url 'financas:lancamentos' %}?mes={{ movimento.data|date:'Y-m' }}">Voltar para lançamentos</a></p>
 {% endblock %}

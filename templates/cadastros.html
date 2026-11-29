@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load financas_extra %}
+
+{% block titulo %}Cadastros{% endblock %}
+
+{% block conteudo %}
+<header class="pagina-cabecalho">
+  <div>
+    <h1 class="olho">Cadastros</h1>
+    <p class="mes-atual">Gastos fixos e entradas que se repetem</p>
+    <p class="nota">Editar aqui vale do mês atual para frente. Desativar para de gerar os meses seguintes e não apaga o histórico.</p>
+  </div>
+</header>
+
+<section class="bloco">
+  <h2 class="secao-titulo">Gastos fixos</h2>
+  {% for gasto in gastos_fixos %}
+    <div class="dia">
+      <p class="dia-cabecalho">Todo dia {{ gasto.dia_vencimento }} · {{ gasto.categoria.nome }}{% if not gasto.ativo %} · inativo{% endif %}</p>
+      <ul class="movimentos">
+        <li class="movimento">
+          <div class="movimento-conteudo">
+            <div class="movimento-linha">
+              <span class="movimento-descricao">{{ gasto.descricao }}</span>
+              <span class="movimento-valor">{{ gasto.valor|dinheiro }}</span>
+            </div>
+            <div class="movimento-acoes">
+              <a class="acao" href="{% url 'financas:editar_gasto_fixo' gasto.pk %}">Editar</a>
+              {% if gasto.ativo %}
+              <form method="post" action="{% url 'financas:desativar_gasto_fixo' gasto.pk %}" onsubmit="return confirm('Desativar {{ gasto.descricao|escapejs }}? O gasto fixo aberto deste mês será removido.');">
+                {% csrf_token %}
+                <input type="hidden" name="voltar" value="cadastros">
+                <button type="submit" class="acao">Desativar</button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  {% empty %}
+    <p class="vazio">Nenhum gasto fixo cadastrado.</p>
+  {% endfor %}
+</section>
+
+<section class="bloco">
+  <h2 class="secao-titulo">Entradas fixas</h2>
+  {% for entrada in entradas_fixas %}
+    <div class="dia">
+      <p class="dia-cabecalho">Todo dia {{ entrada.dia_recebimento }} · {{ entrada.categoria.nome }}{% if not entrada.ativo %} · inativa{% endif %}</p>
+      <ul class="movimentos">
+        <li class="movimento">
+          <div class="movimento-conteudo">
+            <div class="movimento-linha">
+              <span class="movimento-descricao">{{ entrada.descricao }}</span>
+              <span class="movimento-valor">{{ entrada.valor|dinheiro }}</span>
+            </div>
+            <div class="movimento-acoes">
+              <a class="acao" href="{% url 'financas:editar_entrada_fixa' entrada.pk %}">Editar</a>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  {% empty %}
+    <p class="vazio">Nenhuma entrada fixa cadastrada.</p>
+  {% endfor %}
+</section>
+
+<p class="voltar"><a href="{% url 'financas:previstos' %}">Voltar para o mês</a></p>
+{% endblock %}

@@ -1,0 +1,108 @@
+/* Botão global de lançamento (F1 da reestruturação de UX, 2026-11-28).
+   Fica acima da barra inferior no celular e no canto inferior direito no
+   desktop. A identidade vive no fundo do botão, não em filete; sem gradiente
+   e sem sombra, como manda o DESIGN.md. */
+.lancar-flutuante {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(var(--barra-altura) + 1rem + env(safe-area-inset-bottom));
+  /* O .topo é sticky com z-index 10 e cria a pilha da barra/menu; para o FAB
+     não cobrir o "Mais" aberto, ele fica abaixo dessa pilha e acima do
+     conteúdo. */
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.625rem 1.125rem;
+  border: 1px solid var(--verde);
+  border-radius: var(--raio-pequeno);
+  background: var(--verde);
+  color: var(--superficie);
+  font-family: var(--sans);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lancar-flutuante:hover {
+  background: var(--verde-alto);
+}
+
+.lancar-flutuante:focus-visible {
+  outline: 2px solid #18181b;
+  outline-offset: 2px;
+}
+
+/* O conteúdo termina acima do botão, para o último item da lista não ficar
+   embaixo dele no celular. */
+@media (max-width: 719px) {
+  /* O Relatório do topo é link de desktop: no celular ele mora só no "Mais",
+     com ícone. A regra reforça o corte do app.css e evita a duplicidade. */
+  .navegacao .nav-completo {
+    display: none;
+  }
+
+  main.container {
+    padding-bottom: calc(
+      var(--barra-altura) + 4.5rem + env(safe-area-inset-bottom)
+    );
+  }
+}
+
+@media (min-width: 720px) {
+  .lancar-flutuante {
+    right: 1.5rem;
+    bottom: 1.5rem;
+  }
+}
+
+/* Ajustes no topo do desktop (F5, 2026-11-28): Categorias, Contas e Sair. */
+.ajustes {
+  display: none;
+  position: relative;
+}
+
+.ajustes > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--raio-pequeno);
+  color: var(--texto-suave);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ajustes > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ajustes > summary::marker {
+  content: "";
+}
+
+.ajustes > summary:hover {
+  color: var(--texto);
+}
+
+.ajustes > summary.ativo {
+  border-color: var(--borda);
+  background: var(--superficie-suave);
+  color: var(--texto);
+}
+
+.ajustes .mais-menu {
+  top: calc(100% + 0.5rem);
+  bottom: auto;
+}
+
+@media (min-width: 720px) {
+  .ajustes {
+    display: block;
+  }
+}

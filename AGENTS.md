@@ -14,7 +14,8 @@ Python 3.12 no `.venv` do projeto, no WSL (Ubuntu 24.04). Plano e fases em `docs
 Controle financeiro pessoal, privado, de duas pessoas (o dono e a esposa). Não é produto.
 O problema não é registrar gasto, é **ver** para onde o dinheiro foi: responder sem esforço
 "para onde foi o dinheiro deste mês" e "o que já está comprometido à frente".
-Tela inicial: saldo, gasto atual, gastos previstos. As duas contas de login veem todos os dados
+Tela inicial: saldo, planejado do mês (entradas, gasto fixo, gasto variável), gasto realizado e
+falta pagar (gasto fixo em aberto). As duas contas de login veem todos os dados
 (conta conjunta); cada lançamento registra quem lançou em `criado_por`, e a lista de lançamentos
 mostra o usuário. Uso principal no celular,
 como web app responsivo (PWA), sem publicar em loja.
@@ -22,8 +23,9 @@ como web app responsivo (PWA), sem publicar em loja.
 ## Estado atual
 
 Desenvolvimento da v1 por fases (8 no plano). O esqueleto do Django roda, o modelo de dado está
-pronto (`Conta`, `Categoria`, `Movimento`, `GastoFixo`, `Previsto`) e a tela inicial com saldo,
-gasto do mês e previsto em aberto está pronta e verificada a 375, 360, 768 e 1280px. As fases 4 e 5 estão concluídas
+pronto (`Conta`, `Categoria`, `Movimento`, `GastoFixo`, `Previsto`, `Destinacao`,
+`PlanoDestinacao`) e a tela inicial com saldo, gasto do mês e previsto em aberto está pronta e
+verificada a 375, 360, 768 e 1280px. As fases 4 e 5 estão concluídas
 e validadas por testes: gastos fixos mensais com check "Pago" e relatório do mês por categoria. A
 fase 6 está implementada: as duas contas veem tudo, o lançamento registra a autoria, há logout e o
 PWA tem manifest e ícones; falta a verificação de uso real (P3-9). Em 2026-11-08 entraram as funções
@@ -51,14 +53,41 @@ em número, lançamentos em duas colunas no desktop e previstos com os estados P
 Vence hoje. A proposta e a alternativa B ficam em `docs-dev/guias/DESIGN.md`; falta conferir no
 celular (P3-16) e o self-host da fonte Fraunces (P4-9). As migrations 0007 (rotina) e 0008
 (entrada fixa) foram aplicadas no banco do PC em 2026-11-25; no servidor, continuam pendentes
-(P2-22 e P2-23). A suíte tem 288 testes passando. O lançamento
+(P2-22 e P2-23). A suíte tem 486 testes, com 5 falhas na importação Efí em andamento; a rotina
+está verde. O lançamento
 rápido aceita uma descrição opcional (2026-11-08), que a lista usa no lugar do nome da categoria. Em
 2026-11-17 o app foi publicado no **PythonAnywhere, plano gratuito**, em
 `https://viniciusapps.pythonanywhere.com` (commit `3c71e26`); a conta, as categorias e os gastos
 fixos foram importados do banco do PC. Em 2026-11-18 a lista de lançamentos passou a mostrar quem
 lançou; em 2026-11-19 o relatório passou a expandir os gastos de cada categoria. O uso real a dois
-está em andamento (P3-9 encerrada em 2026-11-20). O que foi feito fica em `PROGRESS.md`; o que
-está aberto, em `PENDENCIAS.md`.
+está em andamento (P3-9 encerrada em 2026-11-20). Em 2026-11-26 o app separou **gasto fixo
+(compromissos)** (com vencimento e check) de **gasto variável (destinações)** (planejado mensal
+por categoria, sem data e sem check): `Destinacao` e `PlanoDestinacao` (migration 0009), aba
+**Mês** com os blocos de gastos fixos, gastos variáveis e entradas, e início com **Planejado do
+mês** (entradas − gasto fixo − gasto variável = livre). A direção **C, "Verde profundo"**, foi
+aplicada no mesmo dia. A 0009 está aplicada no PC (27/11) e falta no servidor (P2-28); os 6
+gastos fixos escolhidos pelo dono foram convertidos em 27/11 em 4 gastos variáveis por categoria
+(Moradia, Pets, Transporte e Saúde), e o fluxo "Virar destinação" foi removido a pedido do dono;
+novos gastos variáveis são criados pelo formulário da aba Mês. Em 2026-11-28 entraram a **F1, a
+F2, a F3, a F4 e a F5 da reestruturação de UX** (documento 06): glossário uniforme (gasto fixo,
+gasto variável, falta pagar), subtítulos em Mês e Relatório, link para o Relatório no Início, botão
+global "+ Lançar", o novo Início (saldo herói, livre no mês, falta pagar, gasto realizado e prévia
+por categoria), o novo Mês (ordem da equação, um único "+" e grupos por urgência), o novo
+Lançamentos (lista primeiro, formulário no "+" e ações na edição), a tela de Contas e o menu
+Ajustes; a Rotina ficou com a lista primeiro e o calendário ganhou cores mais vivas com contraste
+AA. Em 29/11 a tarefa da rotina ganhou os dias da semana (ex.: seg a sex), com os dias fora dela
+neutros no calendário e a seção "Outros dias" para editar; a migration 0011 foi aplicada no PC.
+A **F6** fechou a verificação de código e testes em 29/11 (foco dos `summary` e o corte de
+680–719px do Lançamentos corrigidos); a revisão do celular no mesmo dia tirou o Relatório da barra
+(ele mora no "Mais", com ícone) e desceu o FAB para `z-index: 5`, abaixo do menu; falta a
+conferência visual no celular (P3-13/P3-16). No mesmo dia começou a **integração com o Efí Bank**
+(substitui a
+Pluggy): as Fases 1 e 2 estão prontas (cliente `financas/efi_api.py`, importador
+`importacao_efi.py`, comando `importar_efi`, origem `efi` na migration 0010, endpoint
+`POST /tarefas/importar-efi/` e coletor `scripts/efi_coletor.py`, com 89 testes), e as Fases 3 a 5
+seguem no `docs-dev/a-codar/04-integracao-efi-bank.md`; a credencial de homologação foi validada em
+29/11 (token e leitura), e faltam aplicar a 0010 (P2-29) e ativar a coleta no servidor (P2-30). O
+que foi feito fica em `PROGRESS.md`; o que está aberto, em `PENDENCIAS.md`.
 
 ## Documentos de referência — consultar antes de implementar
 
@@ -67,6 +96,8 @@ está aberto, em `PENDENCIAS.md`.
 | `PENDENCIAS.md`                                | **Antes de codar** — rastreador único do que está aberto (G6)   |
 | `PROGRESS.md`                                  | Memória oficial: o que foi feito e quando (G5)                  |
 | `docs-dev/a-codar/01-plano-desenvolvimento.md` | O plano e as fases da v1                                        |
+| `docs-dev/a-codar/05-compromissos-e-destinacoes.md` | Decisão e plano da separação entre gasto fixo e gasto variável (26/11) |
+| `docs-dev/a-codar/06-reestruturacao-ux.md` | Plano e fases da reestruturação de UX (27/11; F1 a F6 concluídas no código em 29/11; conferência no celular pendente) |
 | `docs-dev/a-codar/briefing-descoberta.md`      | Descoberta do produto, decisões D1–D6, perguntas em aberto (G7) |
 | `docs-dev/guias/OPERACAO.md`                   | Como subir, derrubar e o que olhar quando não sobe (G14)        |
 | `docs-dev/guias/DESIGN.md`                     | Antes de criar ou revisar peça visual (G19)                     |
@@ -87,10 +118,11 @@ está aberto, em `PENDENCIAS.md`.
 3. **Ação irreversível espera o dono (G3).** Baixar e ativar certificado, criar integração no
    Internet Banking, conectar conta no provedor de Open Finance, mexer em servidor ou em banco:
    mostrar o comando e o efeito, e esperar o "pode".
-4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos da Pluggy seguem a documentação
-   oficial (`docs.pluggy.ai`); rota ou campo fora da doc oficial é retrabalho, não iniciativa.
+4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos da Pluggy e do Efí seguem a
+   documentação oficial (`docs.pluggy.ai` e `dev.efipay.com.br`); rota ou campo fora da doc oficial
+   é retrabalho, não iniciativa.
 5. **Testes (G4).** Rodar `.venv/bin/python manage.py test` antes e depois de mexer no modelo.
-   Linha de base em 2026-11-03: 62 testes; em 2026-11-25 a suíte está em 288, todos passando.
+   Linha de base em 2026-11-03: 62 testes; em 2026-11-29 a suíte está em 462, todos passando.
 6. **Idioma:** conversa e documentação em pt-BR; código, nome de lib e termo técnico no original.
 7. **Texto de interface:** só a primeira letra maiúscula ("Gastos previstos", não "Gastos Previstos").
 

@@ -144,14 +144,13 @@ class CriacaoCategoriaTests(BaseCategorias):
         resposta = self.client.get(self.url)
         corpo = resposta.content.decode()
         self.assertEqual(corpo.count('aria-current="page"'), 1)
-        # Direção A (2026-11-25): Categorias é link completo no desktop e entra
-        # no menu "Mais" no celular; o link canônico do topo é o que carrega o
-        # `aria-current`, e o summary do "Mais" só ganha a classe `ativo`.
+        # F5 (2026-11-28): Categorias saiu do topo e entrou no menu "Ajustes";
+        # o summary do Ajustes carrega o aria-current e o do "Mais" só a classe.
         self.assertIn(
-            f'<a class="nav-completo ativo" href="{self.url}" '
-            f'aria-current="page">Categorias</a>',
+            '<summary class="ativo" aria-current="page">Ajustes</summary>',
             corpo,
         )
+        self.assertIn(f'href="{self.url}"', corpo)
 
 
 class EdicaoCategoriaTests(BaseCategorias):

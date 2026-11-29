@@ -1,8 +1,9 @@
 """Rotina diária (2026-11-22): tarefas por pessoa, check que reinicia todo dia
-e leitura da rotina do outro perfil.
+e escrita na rotina do outro perfil.
 
-O dono da tarefa sai da sessão em toda escrita; a rotina do outro é somente
-leitura. Dado inventado; nenhum banco real é aberto.
+Desde 2026-11-29 qualquer perfil real (quem tem senha utilizável) cria, edita,
+exclui e marca tarefa em qualquer rotina; o usuário técnico da importação não
+é perfil. Dado inventado; nenhum banco real é aberto.
 """
 
 from datetime import timedelta
@@ -65,26 +66,34 @@ class TelaDaRotinaTests(BaseRotina):
         self.assertEqual(resposta.context["total"], 2)
         self.assertContains(resposta, "1 de 2</strong> concluídas hoje", html=False)
 
-    def test_rotina_do_outro_e_somente_leitura(self):
+    def test_rotina_do_outro_abre_com_formulario_e_check(self):
         resposta = self.client.get(self.url_rotina(self.esposa))
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(resposta, "Alongar")
         self.assertNotContains(resposta, "Tomar água")
-        self.assertContains(resposta, "Somente leitura")
-        self.assertNotContains(resposta, 'name="titulo"')
-        self.assertNotContains(
+        self.assertContains(resposta, "Você está na rotina de Ana.")
+        self.assertContains(resposta, 'name="titulo"')
+        self.assertContains(
             resposta,
             reverse("financas:concluir_tarefa", args=[self.tarefa_dela.pk]),
         )
+        self.assertContains(
+            resposta,
+            reverse("financas:editar_tarefa", args=[self.tarefa_dela.pk]),
+        )
 
-    def test_esposa_tambem_ve_a_rotina_do_outro_em_leitura(self):
+    def test_esposa_tambem_gerencia_a_rotina_do_outro(self):
         self.client.logout()
         self.client.login(username="esposa", password=SENHA)
         resposta = self.client.get(self.url_rotina(self.vinicius))
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(resposta, "Tomar água")
-        self.assertContains(resposta, "Somente leitura")
-        self.assertNotContains(resposta, 'name="titulo"')
+        self.assertContains(resposta, "Você está na rotina de Vinícius.")
+        self.assertContains(resposta, 'name="titulo"')
+        self.assertContains(
+            resposta,
+            reverse("financas:concluir_tarefa", args=[self.tarefa.pk]),
+        )
 
     def test_perfil_proprio_abre_minhas_tarefas(self):
         resposta = self.client.get(self.url_rotina(self.vinicius))
@@ -109,6 +118,43 @@ class TelaDaRotinaTests(BaseRotina):
         resposta = self.client.get(reverse("financas:inicio"))
         self.assertContains(resposta, reverse("financas:rotina"))
         self.assertContains(resposta, "Rotina")
+
+
+class PerfisReaisTests(BaseRotina):
+    """Usuário técnico da importação não é perfil de rotina (2026-11-29)."""
+
+    def criar_tecnico(self):
+        tecnico = get_user_model().objects.create(username="Efí")
+        tecnico.set_unusable_password()
+        tecnico.save(update_fields=["password"])
+        return tecnico
+
+    def test_usuario_tecnico_nao_aparece_no_seletor(self):
+        self.criar_tecnico()
+        resposta = self.client.get(self.url_rotina())
+        self.assertNotContains(resposta, "Efí")
+
+    def test_rotina_de_usuario_tecnico_responde_404(self):
+        tecnico = self.criar_tecnico()
+        resposta = self.client.get(self.url_rotina(tecnico))
+        self.assertEqual(resposta.status_code, 404)
+
+    def test_acoes_em_tarefa_de_usuario_tecnico_respondem_404(self):
+        tecnico = self.criar_tecnico()
+        tarefa = Tarefa.objects.create(dono=tecnico, titulo="Importar extrato")
+        self.concluir(tarefa)
+        urls = [
+            reverse("financas:concluir_tarefa", args=[tarefa.pk]),
+            reverse("financas:desfazer_conclusao_tarefa", args=[tarefa.pk]),
+            reverse("financas:editar_tarefa", args=[tarefa.pk]),
+            reverse("financas:excluir_tarefa", args=[tarefa.pk]),
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                resposta = self.client.post(url)
+                self.assertEqual(resposta.status_code, 404)
+        self.assertTrue(Tarefa.objects.filter(pk=tarefa.pk).exists())
+        self.assertTrue(ConclusaoTarefa.objects.filter(tarefa=tarefa).exists())
 
 
 class CheckDiarioTests(BaseRotina):
@@ -160,20 +206,28 @@ class CheckDiarioTests(BaseRotina):
         self.assertEqual(resposta.context["concluidas"], 0)
         self.assertFalse(resposta.context["tarefas"][0].concluida_hoje)
 
-    def test_nao_conclui_tarefa_do_outro(self):
+    def test_conclui_tarefa_do_outro_e_volta_para_a_rotina_dela(self):
         resposta = self.client.post(
             reverse("financas:concluir_tarefa", args=[self.tarefa_dela.pk])
         )
-        self.assertEqual(resposta.status_code, 404)
-        self.assertFalse(ConclusaoTarefa.objects.exists())
+        self.assertRedirects(
+            resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
+        )
+        self.assertTrue(
+            ConclusaoTarefa.objects.filter(
+                tarefa=self.tarefa_dela, data=timezone.localdate()
+            ).exists()
+        )
 
-    def test_nao_desmarca_tarefa_do_outro(self):
+    def test_desmarca_tarefa_do_outro_e_volta_para_a_rotina_dela(self):
         self.concluir(self.tarefa_dela)
         resposta = self.client.post(
             reverse("financas:desfazer_conclusao_tarefa", args=[self.tarefa_dela.pk])
         )
-        self.assertEqual(resposta.status_code, 404)
-        self.assertTrue(
+        self.assertRedirects(
+            resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
+        )
+        self.assertFalse(
             ConclusaoTarefa.objects.filter(tarefa=self.tarefa_dela).exists()
         )
 
@@ -195,7 +249,8 @@ class CheckDiarioTests(BaseRotina):
 class GerenciarTarefasTests(BaseRotina):
     def test_criar_tarefa_propria(self):
         resposta = self.client.post(
-            reverse("financas:rotina"), {"titulo": "Meditar"}
+            reverse("financas:rotina"),
+            {"titulo": "Meditar", "dias_semana": ["1"]},
         )
         self.assertRedirects(resposta, reverse("financas:rotina"))
         tarefa = Tarefa.objects.get(titulo="Meditar")
@@ -216,32 +271,42 @@ class GerenciarTarefasTests(BaseRotina):
         self.assertEqual(resposta.status_code, 200)
         self.assertFalse(Tarefa.objects.filter(titulo="T" * 121).exists())
 
-    def test_post_no_perfil_do_outro_nao_cria_tarefa(self):
+    def test_post_no_perfil_do_outro_cria_tarefa_para_ele(self):
         resposta = self.client.post(
-            self.url_rotina(self.esposa), {"titulo": "Tarefa indevida"}
+            self.url_rotina(self.esposa),
+            {"titulo": "Lavar o cabelo", "dias_semana": ["1"]},
         )
         self.assertRedirects(
             resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
         )
-        self.assertFalse(Tarefa.objects.filter(titulo="Tarefa indevida").exists())
+        tarefa = Tarefa.objects.get(titulo="Lavar o cabelo")
+        self.assertEqual(tarefa.dono, self.esposa)
 
     def test_editar_tarefa_propria(self):
         resposta = self.client.post(
             reverse("financas:editar_tarefa", args=[self.tarefa.pk]),
-            {"titulo": "Tomar dois copos de água"},
+            {
+                "titulo": "Tomar dois copos de água",
+                "dias_semana": ["0", "1", "2", "3", "4", "5", "6"],
+            },
         )
         self.assertRedirects(resposta, reverse("financas:rotina"))
         self.tarefa.refresh_from_db()
         self.assertEqual(self.tarefa.titulo, "Tomar dois copos de água")
 
-    def test_editar_tarefa_do_outro_responde_404(self):
+    def test_editar_tarefa_do_outro_e_voltar_para_a_rotina_dela(self):
         resposta = self.client.post(
             reverse("financas:editar_tarefa", args=[self.tarefa_dela.pk]),
-            {"titulo": "Alterada"},
+            {
+                "titulo": "Alongar por 10 minutos",
+                "dias_semana": ["0", "1", "2", "3", "4", "5", "6"],
+            },
         )
-        self.assertEqual(resposta.status_code, 404)
+        self.assertRedirects(
+            resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
+        )
         self.tarefa_dela.refresh_from_db()
-        self.assertEqual(self.tarefa_dela.titulo, "Alongar")
+        self.assertEqual(self.tarefa_dela.titulo, "Alongar por 10 minutos")
 
     def test_excluir_tarefa_propria_apaga_historico(self):
         self.concluir(self.tarefa)
@@ -252,12 +317,14 @@ class GerenciarTarefasTests(BaseRotina):
         self.assertFalse(Tarefa.objects.filter(pk=self.tarefa.pk).exists())
         self.assertFalse(ConclusaoTarefa.objects.exists())
 
-    def test_excluir_tarefa_do_outro_responde_404(self):
+    def test_excluir_tarefa_do_outro_e_voltar_para_a_rotina_dela(self):
         resposta = self.client.post(
             reverse("financas:excluir_tarefa", args=[self.tarefa_dela.pk])
         )
-        self.assertEqual(resposta.status_code, 404)
-        self.assertTrue(Tarefa.objects.filter(pk=self.tarefa_dela.pk).exists())
+        self.assertRedirects(
+            resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
+        )
+        self.assertFalse(Tarefa.objects.filter(pk=self.tarefa_dela.pk).exists())
 
     def test_excluir_exige_post(self):
         resposta = self.client.get(

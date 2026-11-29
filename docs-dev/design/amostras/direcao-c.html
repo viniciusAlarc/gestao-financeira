@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E3A28">
+<title>Direção C — Verde profundo · amostra</title>
+<style>
+  /* ===== Amostra estática — sem rede, sem fonte externa, sem framework =====
+     Direção C — Verde profundo. Referência visual enviada pelo dono em
+     2026-11-26 (template "Kinsley Prep"): faixa verde profunda no topo,
+     serifa de alto contraste em tudo que é título e número, cartões de
+     linha fina com muito ar e ícone geométrico de traço, etiqueta pequena
+     em caixa alta antes do título.
+     Anti-patterns respeitados (G19): sem gradiente, sem filete colorido em
+     aresta, sem chip de ícone, sem pílula grande, sem sombra pesada. */
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; }
+  svg { display: block; }
+  button, input, select { font: inherit; color: inherit; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  p, h1, h2, h3, dl, dt, dd { margin: 0; }
+  a { color: inherit; }
+
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .icone {
+    width: 20px; height: 20px;
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  /* ===== Capa da amostra (moldura neutra, igual nas três direções) ===== */
+  body {
+    background: #E7E8E2;
+    color: #24271F;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .capa {
+    background: #F7F7F2;
+    border-bottom: 1px solid #D6D8CF;
+    padding: 20px 16px 18px;
+  }
+
+  .capa-conteudo { display: grid; gap: 10px; max-width: 1080px; margin: 0 auto; }
+
+  .capa-olho {
+    color: #6A6E62;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .capa h1 { font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.1; letter-spacing: -0.02em; }
+
+  .capa-resumo { max-width: 62ch; color: #4B5045; font-size: 0.9375rem; }
+
+  .capa-tokens { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+
+  .token { display: inline-flex; align-items: center; gap: 6px; color: #55594E; font-size: 0.75rem; }
+  .token-cor { width: 18px; height: 18px; border: 1px solid rgba(0, 0, 0, 0.18); border-radius: 2px; }
+  .token code { color: #33372E; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.71875rem; }
+
+  .capa-tipo { color: #4B5045; font-size: 0.8125rem; }
+  .capa-tipo strong { color: #24271F; }
+  .capa-nota { color: #65695D; font-size: 0.8125rem; }
+
+  .capa-links { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 0.8125rem; font-weight: 600; }
+  .capa-links a { display: inline-flex; align-items: center; min-height: 44px; color: #2C3B32; text-decoration: underline; text-underline-offset: 2px; }
+
+  /* ===== Galeria ===== */
+  .galeria { display: grid; gap: 30px; padding: 18px 0 44px; }
+
+  .tela { display: grid; gap: 8px; }
+
+  .tela-cabecalho { display: grid; gap: 1px; padding: 0 16px; }
+  .tela-nome { font-size: 1rem; font-weight: 700; line-height: 1.2; color: #24271F; }
+  .tela-nota { max-width: 76ch; color: #5B6054; font-size: 0.8125rem; }
+
+  @media (min-width: 860px) {
+    .galeria { gap: 40px; padding: 26px 16px 60px; }
+    .tela-cabecalho { max-width: 1080px; width: 100%; margin: 0 auto; }
+  }
+
+  /* ===== O app amostrado ===== */
+  .app {
+    /* Verde profundo, papel e creme — lidos do template de referência. */
+    --verde: #1E3A28;
+    --verde-alto: #25452F;
+    --papel: #F1EEE6;
+    --papel-alto: #F8F6F0;
+    --papel-forte: #E9E4D7;
+    --linha: #D9D3C4;
+    --linha-forte: #BDB5A1;
+    --linha-fraca: #E3DDCF;
+    --tinta: #16241B;
+    --tinta-media: #4C584E;
+    --tinta-suave: #6B7568;
+    --creme: #EFE9DA;
+    --creme-suave: #B9C6B4;
+    --positivo: #2C6A4A;
+    --negativo: #A03A28;
+    --atencao: #8A5A12;
+    --atencao-fundo: #F2E6CC;
+    --serif: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    max-width: 1120px;
+    margin: 0 auto;
+    background: var(--papel);
+    color: var(--tinta);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @media (min-width: 860px) {
+    .app { border: 1px solid #C6C0B0; border-radius: 4px; overflow: hidden; }
+  }
+
+  /* Todo número é serifado e tabular. */
+  .numero {
+    font-family: var(--serif);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* ===== Topo ===== */
+  .app-topo {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    min-height: 60px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--linha);
+    background: var(--papel);
+  }
+
+  .marca {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    color: var(--tinta);
+    font-family: var(--serif);
+    font-size: 1.1875rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+  }
+
+  .marca-ponto { width: 7px; height: 7px; background: var(--verde); }
+
+  .app-nav { display: none; }
+  .app-sair {
+    display: none;
+    margin-left: auto;
+    color: var(--tinta-suave);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    text-decoration: none;
+  }
+
+  @media (min-width: 860px) {
+    .app-topo { min-height: 68px; padding: 0 32px; }
+    .app-nav { display: flex; align-items: center; gap: 4px; }
+    .app-nav a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 7px 11px;
+      border: 1px solid transparent;
+      border-radius: 2px;
+      color: var(--tinta-suave);
+      font-size: 0.78125rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      text-decoration: none;
+    }
+    .app-nav a:hover { color: var(--tinta); }
+    .app-nav a[aria-current="page"] {
+      border-color: var(--linha);
+      background: var(--papel-forte);
+      color: var(--tinta);
+    }
+    .app-sair { display: inline-flex; align-items: center; min-height: 44px; }
+  }
+
+  /* ===== Barra inferior (celular) ===== */
+  .app-barra {
+    display: flex;
+    margin-top: 24px;
+    padding: 4px 4px 6px;
+    border-top: 1px solid var(--linha);
+    background: var(--papel-alto);
+  }
+
+  .app-barra a {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 54px;
+    padding: 5px 2px;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    color: var(--tinta-suave);
+    text-decoration: none;
+  }
+
+  .app-barra a[aria-current="page"] {
+    border-color: var(--linha);
+    background: var(--papel-forte);
+    color: var(--tinta);
+  }
+
+  .app-barra .rotulo {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.1;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (min-width: 860px) { .app-barra { display: none; } }
+
+  /* ===== Faixa verde do topo: o saldo ===== */
+  .hero {
+    background: var(--verde);
+    color: var(--creme);
+    padding: clamp(56px, 11vw, 116px) 20px 0;
+  }
+
+  @media (min-width: 860px) { .hero { padding: clamp(72px, 8vw, 120px) 40px 0; } }
+
+  .hero-olho {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--creme-suave);
+  }
+
+  .hero-numero {
+    margin-top: 14px;
+    font-family: var(--serif);
+    font-size: clamp(2.5rem, 8.5vw, 4.5rem);
+    font-weight: 400;
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hero-divisor {
+    margin-top: clamp(26px, 5vw, 44px);
+    border-top: 1px solid rgba(239, 233, 218, 0.28);
+  }
+
+  .hero-rodape {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 22px;
+    padding: 14px 0 20px;
+  }
+
+  .hero-nota {
+    flex: 1 1 240px;
+    max-width: 48ch;
+    color: var(--creme-suave);
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  .botao-claro {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 8px 15px;
+    background: var(--creme);
+    color: var(--verde);
+    border-radius: 2px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .botao-claro:hover { background: #FFFFFF; }
+
+  /* ===== Conteúdo ===== */
+  .app-conteudo {
+    display: grid;
+    gap: 34px;
+    padding: 28px 20px 32px;
+  }
+
+  @media (min-width: 860px) {
+    .app-conteudo { gap: 46px; padding: 44px 40px 52px; }
+  }
+
+  .pagina-cabecalho {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+
+  .titulo-pagina {
+    font-family: var(--serif);
+    font-size: clamp(1.625rem, 3.4vw, 2.125rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .mes-atual { margin-top: 5px; color: var(--tinta-suave); font-size: 0.75rem; letter-spacing: 0.05em; text-transform: uppercase; }
+
+  .mes-controle {
+    display: inline-flex;
+    border: 1px solid var(--linha);
+    border-radius: 2px;
+    background: var(--papel-alto);
+  }
+
+  .mes-seta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    color: var(--tinta-media);
+    text-decoration: none;
+  }
+
+  .mes-seta:hover { background: var(--papel-forte); color: var(--tinta); }
+  .mes-seta + .mes-seta { border-left: 1px solid var(--linha); }
+
+  /* Etiqueta pequena antes do título, como no modelo. */
+  .olho-tag {
+    display: inline-block;
+    padding: 5px 9px;
+    background: var(--papel-forte);
+    border-radius: 2px;
+    color: var(--tinta-media);
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+
+  .declaracao {
+    max-width: 58ch;
+    margin-top: 14px;
+    font-family: var(--serif);
+    font-size: clamp(1.125rem, 2.4vw, 1.4375rem);
+    font-weight: 400;
+    line-height: 1.35;
+    letter-spacing: -0.012em;
+  }
+
+  .nota { color: var(--tinta-suave); font-size: 0.75rem; line-height: 1.5; }
+
+  /* ===== Cartões de linha fina ===== */
+  .cartoes { display: grid; gap: 14px; margin-top: 24px; }
+
+  @media (min-width: 720px) {
+    .cartoes { grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  }
+
+  .cartao {
+    display: flex;
+    flex-direction: column;
+    min-height: 208px;
+    padding: 22px 20px;
+    border: 1px solid var(--linha);
+    border-radius: 2px;
+    background: var(--papel-alto);
+  }
+
+  .cartao-icone {
+    width: 38px; height: 38px;
+    color: var(--verde);
+    fill: none; stroke: currentColor; stroke-width: 1.1;
+  }
+
+  .cartao-espaco { flex: 1; min-height: 48px; }
+
+  .cartao-titulo {
+    font-family: var(--serif);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .cartao-valor {
+    margin-top: 6px;
+    font-family: var(--serif);
+    font-size: 1.625rem;
+    font-weight: 400;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cartao-texto { margin-top: 8px; color: var(--tinta-media); font-size: 0.8125rem; line-height: 1.45; }
+
+  .positivo { color: var(--positivo); }
+  .negativo { color: var(--negativo); }
+  .alerta { color: var(--atencao); }
+
+  /* ===== Dois blocos separados por linha, não por caixa ===== */
+  .resumo {
+    display: grid;
+    border-top: 1px solid var(--linha);
+  }
+
+  .resumo-bloco { padding: 22px 0 4px; }
+  .resumo-bloco + .resumo-bloco { border-top: 1px solid var(--linha); }
+
+  @media (min-width: 720px) {
+    .resumo { grid-template-columns: 1fr 1fr; }
+    .resumo-bloco { padding: 24px 0 0; }
+    .resumo-bloco + .resumo-bloco { border-top: 0; border-left: 1px solid var(--linha); padding-left: 32px; }
+  }
+
+  .rotulo-bloco {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--tinta-media);
+  }
+
+  .valor-grande {
+    margin-top: 8px;
+    font-family: var(--serif);
+    font-size: clamp(1.75rem, 4vw, 2.25rem);
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .resumo-bloco .nota { margin-top: 10px; }
+
+  /* ===== Formulário ===== */
+  .formulario {
+    padding: 18px;
+    border: 1px solid var(--linha);
+    border-radius: 2px;
+    background: var(--papel-alto);
+  }
+
+  .formulario-titulo {
+    font-family: var(--serif);
+    font-size: 1.0625rem;
+    font-weight: 600;
+    margin-bottom: 14px;
+  }
+
+  .form-grade { display: grid; gap: 12px; }
+
+  @media (min-width: 720px) {
+    .form-grade { grid-template-columns: 1fr 1.2fr 1.6fr 0.9fr auto; align-items: end; }
+  }
+
+  .campo label {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--tinta-media);
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .campo input,
+  .campo select {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 2px;
+    background: #FFFEFB;
+    color: var(--tinta);
+    font-size: 0.875rem;
+  }
+
+  .botao {
+    min-height: 42px;
+    padding: 9px 18px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--verde);
+    color: var(--creme);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .botao:hover { background: var(--verde-alto); }
+
+  /* ===== Grupos do dia e linhas ===== */
+  .dia { margin-top: 28px; }
+  .dia:first-of-type { margin-top: 22px; }
+
+  .dia-cabecalho {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid var(--linha);
+    color: var(--tinta-suave);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+  }
+
+  .linha {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 16px;
+    align-items: baseline;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--linha-fraca);
+  }
+
+  .linha-titulo {
+    overflow-wrap: anywhere;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .linha-valor {
+    grid-column: 2;
+    grid-row: 1;
+    font-family: var(--serif);
+    font-size: 1.0625rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .linha-meta {
+    grid-column: 1;
+    color: var(--tinta-suave);
+    font-size: 0.75rem;
+  }
+
+  /* ===== Previstos ===== */
+  .previstos { border-top: 1px solid var(--linha); }
+
+  .previsto {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 14px;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--linha-fraca);
+  }
+
+  .cheque {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--linha-forte);
+    border-radius: 2px;
+    background: transparent;
+    color: transparent;
+  }
+
+  .cheque .icone { width: 14px; height: 14px; stroke-width: 2; }
+
+  .previsto.pago .cheque { border-color: var(--positivo); background: var(--positivo); color: #FFFDF7; }
+
+  .previsto-titulo { overflow-wrap: anywhere; font-size: 0.9375rem; font-weight: 500; line-height: 1.35; }
+
+  .previsto-meta {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    color: var(--tinta-suave);
+    font-size: 0.75rem;
+  }
+
+  .previsto-valor {
+    grid-column: 3;
+    grid-row: 1;
+    font-family: var(--serif);
+    font-size: 1.0625rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .estado-pago { color: var(--positivo); }
+  .estado-atraso { color: var(--negativo); }
+  .estado-hoje {
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: var(--atencao-fundo);
+    color: var(--atencao);
+  }
+  .estado-aberto { color: var(--tinta-suave); }
+
+  .previsto.pago .previsto-titulo,
+  .previsto.pago .previsto-valor { color: var(--positivo); }
+  .previsto.entrada .previsto-valor { color: var(--positivo); }
+
+  .total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 0 4px;
+    border-bottom: 1px solid var(--linha-forte);
+  }
+
+  .total-rotulo { color: var(--tinta-media); font-size: 0.8125rem; }
+  .total strong { font-family: var(--serif); font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .rodape-tela { margin-top: 10px; color: var(--tinta-suave); font-size: 0.75rem; }
+
+  /* ===== Foco visível em todo controle ===== */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--verde);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M9.5 20v-5.5h5V20"/></symbol>
+  <symbol id="i-lancar" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="i-previstos" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M8 3v4M16 3v4M3.5 9.5h17"/><path d="m9 14.5 2 2 4-4"/></symbol>
+  <symbol id="i-rotina" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8 12.2 2.5 2.5L16 9.2"/></symbol>
+  <symbol id="i-mais" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-esq" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-dir" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-tri-cima" viewBox="0 0 24 24"><path d="M12 4 21 19H3z"/></symbol>
+  <symbol id="i-tri-baixo" viewBox="0 0 24 24"><path d="M12 20 3 5h18z"/></symbol>
+  <symbol id="i-alvo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.4"/></symbol>
+</svg>
+
+<header class="capa">
+  <div class="capa-conteudo">
+    <p class="capa-olho">Direção C · proposta</p>
+    <h1>Verde profundo</h1>
+    <p class="capa-resumo">A referência que o dono enviou em 26/11: faixa verde profunda no topo, serifa de alto contraste nos títulos e números, cartões de linha fina com muito ar e etiqueta pequena em caixa alta. Herda a paleta da direção A, muda a escala e o peso.</p>
+    <div class="capa-tokens" aria-label="Paleta da direção">
+      <span class="token"><span class="token-cor" style="background:#1E3A28"></span>Verde profundo <code>#1E3A28</code></span>
+      <span class="token"><span class="token-cor" style="background:#F1EEE6"></span>Papel <code>#F1EEE6</code></span>
+      <span class="token"><span class="token-cor" style="background:#F8F6F0"></span>Papel alto <code>#F8F6F0</code></span>
+      <span class="token"><span class="token-cor" style="background:#EFE9DA"></span>Creme <code>#EFE9DA</code></span>
+      <span class="token"><span class="token-cor" style="background:#16241B"></span>Tinta <code>#16241B</code></span>
+      <span class="token"><span class="token-cor" style="background:#2C6A4A"></span>Positivo <code>#2C6A4A</code></span>
+      <span class="token"><span class="token-cor" style="background:#A03A28"></span>Negativo <code>#A03A28</code></span>
+      <span class="token"><span class="token-cor" style="background:#8A5A12"></span>Atenção <code>#8A5A12</code></span>
+      <span class="token"><span class="token-cor" style="background:#D9D3C4"></span>Linha <code>#D9D3C4</code></span>
+    </div>
+    <p class="capa-tipo"><strong>Tipografia proposta:</strong> serifa de alto contraste nos títulos e em todos os números (Fraunces quando entrar o self-host do P4-9; nesta amostra, Georgia/Palatino). Texto pequeno, rótulo e etiqueta na sans do sistema, em caixa alta e com espaçamento de letra.</p>
+    <p class="capa-nota">Amostra estática, sem rede e sem controles ativos. Dados inventados. Abaixo de 860px aparece a barra inferior; a partir de 860px, a navegação do topo. A textura de bolhas do modelo não entrou: exige imagem e é decoração, não estrutura.</p>
+    <nav class="capa-links" aria-label="Telas da amostra">
+      <a href="#navegacao">Navegação</a>
+      <a href="#inicio">Tela inicial</a>
+      <a href="#lancamentos">Lançamentos</a>
+      <a href="#previstos">Previstos</a>
+    </nav>
+  </div>
+</header>
+
+<main class="galeria">
+
+  <!-- ===== 1. Navegação ===== -->
+  <section class="tela" id="navegacao" aria-labelledby="t-navegacao">
+    <div class="tela-cabecalho">
+      <h2 class="tela-nome" id="t-navegacao">Navegação</h2>
+      <p class="tela-nota">No celular, cinco destinos na barra e “Mais” para Relatório, Categorias e Sair. No desktop, os seis destinos no topo e o Sair à direita. O item ativo é o único com contorno e fundo.</p>
+    </div>
+    <div class="app" aria-label="Amostra da navegação">
+      <header class="app-topo">
+        <a class="marca" href="#navegacao"><span class="marca-ponto" aria-hidden="true"></span>Finanças</a>
+        <nav class="app-nav" aria-label="Principal">
+          <a href="#inicio" aria-current="page">Início</a>
+          <a href="#lancamentos">Lançamentos</a>
+          <a href="#previstos">Previstos</a>
+          <a href="#navegacao">Relatório</a>
+          <a href="#navegacao">Rotina</a>
+          <a href="#navegacao">Categorias</a>
+        </nav>
+        <a class="app-sair" href="#navegacao">Sair</a>
+      </header>
+      <nav class="app-barra" aria-label="Navegação principal">
+        <a href="#inicio" aria-current="page"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg><span class="rotulo">Início</span></a>
+        <a href="#lancamentos"><svg class="icone" aria-hidden="true"><use href="#i-lancar"/></svg><span class="rotulo">Lançamentos</span></a>
+        <a href="#previstos"><svg class="icone" aria-hidden="true"><use href="#i-previstos"/></svg><span class="rotulo">Previstos</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-rotina"/></svg><span class="rotulo">Rotina</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg><span class="rotulo">Mais</span></a>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ===== 2. Tela inicial ===== -->
+  <section class="tela" id="inicio" aria-labelledby="t-inicio">
+    <div class="tela-cabecalho">
+      <h2 class="tela-nome" id="t-inicio">Tela inicial</h2>
+      <p class="tela-nota">O saldo virou faixa verde no topo: é o único bloco escuro da tela e o maior número do app. Abaixo, o fixo do mês em três cartões de linha fina e, por último, gasto e previsto separados por linha.</p>
+    </div>
+    <div class="app" aria-label="Tela inicial da direção C">
+      <header class="app-topo">
+        <a class="marca" href="#inicio"><span class="marca-ponto" aria-hidden="true"></span>Finanças</a>
+        <nav class="app-nav" aria-label="Principal">
+          <a href="#inicio" aria-current="page">Início</a>
+          <a href="#lancamentos">Lançamentos</a>
+          <a href="#previstos">Previstos</a>
+          <a href="#navegacao">Relatório</a>
+          <a href="#navegacao">Rotina</a>
+          <a href="#navegacao">Categorias</a>
+        </nav>
+        <a class="app-sair" href="#inicio">Sair</a>
+      </header>
+
+      <section class="hero" aria-label="Saldo das contas">
+        <p class="hero-olho">Saldo das contas</p>
+        <p class="hero-numero">R$ 4.320,18</p>
+        <div class="hero-divisor"></div>
+        <div class="hero-rodape">
+          <p class="hero-nota">Conta conjunta · lido da importação de hoje, 26 de novembro. Saldo sobe e desce com cada lançamento.</p>
+          <a class="botao-claro" href="#lancamentos">Ver lançamentos</a>
+        </div>
+      </section>
+
+      <div class="app-conteudo">
+        <section aria-label="Fixo do mês">
+          <span class="olho-tag">Fixo do mês</span>
+          <p class="declaracao">O que entra e o que sai sem depender do dia a dia. É o combinado do mês, não o gasto real.</p>
+
+          <div class="cartoes">
+            <article class="cartao">
+              <svg class="cartao-icone" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tri-cima"/></svg>
+              <div class="cartao-espaco"></div>
+              <h3 class="cartao-titulo">Entra fixo</h3>
+              <p class="cartao-valor positivo">R$ 7.400,00</p>
+              <p class="cartao-texto">Dois salários e o aluguel da sala.</p>
+            </article>
+            <article class="cartao">
+              <svg class="cartao-icone" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tri-baixo"/></svg>
+              <div class="cartao-espaco"></div>
+              <h3 class="cartao-titulo">Sai fixo</h3>
+              <p class="cartao-valor">−R$ 4.984,15</p>
+              <p class="cartao-texto">Aluguel, escola, energia, internet e seguros.</p>
+            </article>
+            <article class="cartao">
+              <svg class="cartao-icone" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alvo"/></svg>
+              <div class="cartao-espaco"></div>
+              <h3 class="cartao-titulo">Sobra fixa</h3>
+              <p class="cartao-valor positivo">R$ 2.415,85</p>
+              <p class="cartao-texto">O que sobra antes do gasto do dia a dia.</p>
+            </article>
+          </div>
+        </section>
+
+        <div class="resumo">
+          <section class="resumo-bloco" aria-label="Gasto do mês">
+            <h2 class="rotulo-bloco">Gasto do mês · realizado</h2>
+            <p class="valor-grande">R$ 5.890,42</p>
+            <p class="nota">O que já saiu em novembro, incluindo os fixos pagos. Não somar com o fixo.</p>
+          </section>
+          <section class="resumo-bloco" aria-label="Previsto em aberto">
+            <h2 class="rotulo-bloco">Previsto em aberto · só despesas</h2>
+            <p class="valor-grande">R$ 3.414,15</p>
+            <p class="nota">5 contas de novembro. <strong class="alerta">1 atrasada</strong>.</p>
+          </section>
+        </div>
+      </div>
+
+      <nav class="app-barra" aria-label="Navegação principal">
+        <a href="#inicio" aria-current="page"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg><span class="rotulo">Início</span></a>
+        <a href="#lancamentos"><svg class="icone" aria-hidden="true"><use href="#i-lancar"/></svg><span class="rotulo">Lançamentos</span></a>
+        <a href="#previstos"><svg class="icone" aria-hidden="true"><use href="#i-previstos"/></svg><span class="rotulo">Previstos</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-rotina"/></svg><span class="rotulo">Rotina</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg><span class="rotulo">Mais</span></a>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ===== 3. Lançamentos ===== -->
+  <section class="tela" id="lancamentos" aria-labelledby="t-lancamentos">
+    <div class="tela-cabecalho">
+      <h2 class="tela-nome" id="t-lancamentos">Lançamentos</h2>
+      <p class="tela-nota">Cabeçalho com o mês e as setas, formulário em cartão de linha fina e a lista agrupada por dia. Cada linha traz título, categoria, quem lançou e o valor em serifa.</p>
+    </div>
+    <div class="app" aria-label="Lançamentos da direção C">
+      <header class="app-topo">
+        <a class="marca" href="#inicio"><span class="marca-ponto" aria-hidden="true"></span>Finanças</a>
+        <nav class="app-nav" aria-label="Principal">
+          <a href="#inicio">Início</a>
+          <a href="#lancamentos" aria-current="page">Lançamentos</a>
+          <a href="#previstos">Previstos</a>
+          <a href="#navegacao">Relatório</a>
+          <a href="#navegacao">Rotina</a>
+          <a href="#navegacao">Categorias</a>
+        </nav>
+        <a class="app-sair" href="#lancamentos">Sair</a>
+      </header>
+
+      <div class="app-conteudo">
+        <header class="pagina-cabecalho">
+          <div>
+            <h1 class="titulo-pagina">Lançamentos</h1>
+            <p class="mes-atual">Novembro de 2026</p>
+          </div>
+          <div class="mes-controle" aria-label="Navegação de mês">
+            <a class="mes-seta" href="#lancamentos" aria-label="Mês anterior"><svg class="icone" aria-hidden="true"><use href="#i-esq"/></svg></a>
+            <a class="mes-seta" href="#lancamentos" aria-label="Próximo mês"><svg class="icone" aria-hidden="true"><use href="#i-dir"/></svg></a>
+          </div>
+        </header>
+
+        <section class="formulario" aria-label="Lançamento rápido">
+          <h2 class="formulario-titulo">Lançamento rápido</h2>
+          <div class="form-grade">
+            <div class="campo">
+              <label for="valor">Valor</label>
+              <input id="valor" name="valor" type="text" inputmode="decimal" value="186,40">
+            </div>
+            <div class="campo">
+              <label for="categoria">Categoria</label>
+              <select id="categoria" name="categoria">
+                <option>Alimentação</option>
+                <option>Transporte</option>
+                <option>Saúde</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="descricao">Descrição <span aria-hidden="true">· opcional</span></label>
+              <input id="descricao" name="descricao" type="text" value="Mercado do bairro">
+            </div>
+            <div class="campo">
+              <label for="data">Data</label>
+              <input id="data" name="data" type="date" value="2026-11-26">
+            </div>
+            <button class="botao" type="button">Lançar</button>
+          </div>
+        </section>
+
+        <section aria-label="Lista de lançamentos">
+          <div class="dia">
+            <p class="dia-cabecalho"><span>Hoje · 26 de novembro</span><span>3 lançamentos</span></p>
+            <ul>
+              <li class="linha">
+                <p class="linha-titulo">Mercado do bairro</p>
+                <p class="linha-meta">Alimentação · Vinícius · 12:40</p>
+                <p class="linha-valor">−R$ 186,40</p>
+              </li>
+              <li class="linha">
+                <p class="linha-titulo">Farmácia</p>
+                <p class="linha-meta">Saúde · Ana · 09:15</p>
+                <p class="linha-valor">−R$ 42,90</p>
+              </li>
+              <li class="linha">
+                <p class="linha-titulo">Salário</p>
+                <p class="linha-meta">Receita · Vinícius · 08:02</p>
+                <p class="linha-valor positivo">+R$ 7.400,00</p>
+              </li>
+            </ul>
+          </div>
+
+          <div class="dia">
+            <p class="dia-cabecalho"><span>25 de novembro</span><span>2 lançamentos</span></p>
+            <ul>
+              <li class="linha">
+                <p class="linha-titulo">Uber para a consulta</p>
+                <p class="linha-meta">Transporte · Ana · 18:30</p>
+                <p class="linha-valor">−R$ 27,50</p>
+              </li>
+              <li class="linha">
+                <p class="linha-titulo">Conta de luz</p>
+                <p class="linha-meta">Casa · Vinícius · 10:12</p>
+                <p class="linha-valor">−R$ 218,36</p>
+              </li>
+            </ul>
+          </div>
+          <p class="rodape-tela">Mostrando os últimos 30 dias do mês selecionado.</p>
+        </section>
+      </div>
+
+      <nav class="app-barra" aria-label="Navegação principal">
+        <a href="#inicio"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg><span class="rotulo">Início</span></a>
+        <a href="#lancamentos" aria-current="page"><svg class="icone" aria-hidden="true"><use href="#i-lancar"/></svg><span class="rotulo">Lançamentos</span></a>
+        <a href="#previstos"><svg class="icone" aria-hidden="true"><use href="#i-previstos"/></svg><span class="rotulo">Previstos</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-rotina"/></svg><span class="rotulo">Rotina</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg><span class="rotulo">Mais</span></a>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ===== 4. Previstos ===== -->
+  <section class="tela" id="previstos" aria-labelledby="t-previstos">
+    <div class="tela-cabecalho">
+      <h2 class="tela-nome" id="t-previstos">Gastos previstos</h2>
+      <p class="tela-nota">Lista única do mês, em ordem de vencimento. Pago fica verde com o quadrado cheio e o rótulo; atrasado e vence hoje têm estado próprio. A entrada fixa entra na mesma lista.</p>
+    </div>
+    <div class="app" aria-label="Previstos da direção C">
+      <header class="app-topo">
+        <a class="marca" href="#inicio"><span class="marca-ponto" aria-hidden="true"></span>Finanças</a>
+        <nav class="app-nav" aria-label="Principal">
+          <a href="#inicio">Início</a>
+          <a href="#lancamentos">Lançamentos</a>
+          <a href="#previstos" aria-current="page">Previstos</a>
+          <a href="#navegacao">Relatório</a>
+          <a href="#navegacao">Rotina</a>
+          <a href="#navegacao">Categorias</a>
+        </nav>
+        <a class="app-sair" href="#previstos">Sair</a>
+      </header>
+
+      <div class="app-conteudo">
+        <header class="pagina-cabecalho">
+          <div>
+            <h1 class="titulo-pagina">Previstos</h1>
+            <p class="mes-atual">Novembro de 2026</p>
+          </div>
+          <div class="mes-controle" aria-label="Navegação de mês">
+            <a class="mes-seta" href="#previstos" aria-label="Mês anterior"><svg class="icone" aria-hidden="true"><use href="#i-esq"/></svg></a>
+            <a class="mes-seta" href="#previstos" aria-label="Próximo mês"><svg class="icone" aria-hidden="true"><use href="#i-dir"/></svg></a>
+          </div>
+        </header>
+
+        <section aria-label="Contas do mês">
+          <span class="olho-tag">Fixo e avulso</span>
+          <p class="declaracao">Tudo que vence neste mês, do dia 5 ao dia 30. O check marca o que já foi pago.</p>
+
+          <ul class="previstos">
+            <li class="previsto entrada">
+              <span class="cheque" aria-hidden="true"><svg class="icone"><use href="#i-check"/></svg></span>
+              <p class="previsto-titulo">Salário</p>
+              <p class="previsto-meta"><span class="estado estado-pago">Recebido</span><span>Vence 05 · Vinícius</span></p>
+              <p class="previsto-valor positivo">+R$ 7.400,00</p>
+            </li>
+            <li class="previsto pago">
+              <span class="cheque" aria-hidden="true"><svg class="icone"><use href="#i-check"/></svg></span>
+              <p class="previsto-titulo">Aluguel</p>
+              <p class="previsto-meta"><span class="estado estado-pago">Pago</span><span>Vence 05 · Vinícius</span></p>
+              <p class="previsto-valor">R$ 1.850,00</p>
+            </li>
+            <li class="previsto pago">
+              <span class="cheque" aria-hidden="true"><svg class="icone"><use href="#i-check"/></svg></span>
+              <p class="previsto-titulo">Internet</p>
+              <p class="previsto-meta"><span class="estado estado-pago">Pago</span><span>Vence 10 · Ana</span></p>
+              <p class="previsto-valor">R$ 119,90</p>
+            </li>
+            <li class="previsto">
+              <span class="cheque" aria-hidden="true"><svg class="icone"><use href="#i-check"/></svg></span>
+              <p class="previsto-titulo">Energia</p>
+              <p class="previsto-meta"><span class="estado estado-atraso">Atrasado</span><span>Venceu 15 · Vinícius</span></p>
+              <p class="previsto-valor">R$ 218,36</p>
+            </li>
+            <li class="previsto">
+              <span class="cheque" aria-hidden="true"><svg class="icone"><use href="#i-check"/></svg></span>
+              <p class="previsto-titulo">Água</p>
+              <p class="previsto-meta"><span class="estado estado-hoje">Vence hoje</span><span>Vence 26 · Ana</span></p>
+              <p class="previsto-valor">R$ 84,20</p>
+            </li>
+            <li class="previsto">
+              <span class="cheque" aria-hidden="true"><svg class="icone"><use href="#i-check"/></svg></span>
+              <p class="previsto-titulo">Escola</p>
+              <p class="previsto-meta"><span class="estado estado-aberto">Em aberto</span><span>Vence 30 · Vinícius</span></p>
+              <p class="previsto-valor">R$ 640,00</p>
+            </li>
+          </ul>
+
+          <div class="total">
+            <p class="total-rotulo">Total de despesas do mês · 5 contas</p>
+            <strong>R$ 2.912,46</strong>
+          </div>
+          <p class="rodape-tela">O check grava o estado “pago” sem criar lançamento. A entrada fixa não entra no total de despesas.</p>
+        </section>
+      </div>
+
+      <nav class="app-barra" aria-label="Navegação principal">
+        <a href="#inicio"><svg class="icone" aria-hidden="true"><use href="#i-inicio"/></svg><span class="rotulo">Início</span></a>
+        <a href="#lancamentos"><svg class="icone" aria-hidden="true"><use href="#i-lancar"/></svg><span class="rotulo">Lançamentos</span></a>
+        <a href="#previstos" aria-current="page"><svg class="icone" aria-hidden="true"><use href="#i-previstos"/></svg><span class="rotulo">Previstos</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-rotina"/></svg><span class="rotulo">Rotina</span></a>
+        <a href="#navegacao"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg><span class="rotulo">Mais</span></a>
+      </nav>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

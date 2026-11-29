@@ -1,0 +1,54 @@
+/* Lançamentos da F4 (2026-11-28): lista primeiro; o formulário é um painel
+   no desktop e uma tela própria no celular (`?novo=1`). A linha inteira leva
+   para a edição ou o detalhe. Sem filete colorido, gradiente ou sombra (G19). */
+
+.form-detalhes {
+  margin-top: 0.5rem;
+}
+
+.form-detalhes > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--acento);
+  cursor: pointer;
+  list-style: none;
+}
+
+.form-detalhes > summary::-webkit-details-marker {
+  display: none;
+}
+
+.form-detalhes > summary::marker {
+  content: "";
+}
+
+.form-detalhes[open] > summary {
+  color: var(--texto);
+}
+
+.movimento-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.movimento-link:hover {
+  background: var(--superficie-suave);
+}
+
+/* O app.css vira duas colunas em 680px; o formulário só é escondido abaixo
+   disso, para não sobrar uma coluna vazia entre 680 e 719px. */
+@media (max-width: 679px) {
+  .lancar-form {
+    display: none;
+  }
+
+  .lancar-grade--novo .lancar-form {
+    display: block;
+  }
+
+  .lancar-grade--novo .lancamentos-lista {
+    display: none;
+  }
+}

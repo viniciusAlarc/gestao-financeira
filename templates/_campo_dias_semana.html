@@ -1,0 +1,5 @@
+<fieldset class="campo-dias-semana">
+  <legend>{{ form.dias_semana.label }}</legend>
+  {{ form.dias_semana }}
+  {% if form.dias_semana.errors %}<p class="erro" id="{{ form.dias_semana.auto_id }}_error" role="alert">{{ form.dias_semana.errors|join:" " }}</p>{% endif %}
+</fieldset>

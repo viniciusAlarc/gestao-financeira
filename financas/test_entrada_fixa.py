@@ -247,8 +247,31 @@ class EdicaoEntradaFixaTests(BaseEntradaFixa):
         self.assertIn(reverse("financas:login"), resposta.url)
 
 
+class EntradaNoMesTests(BaseEntradaFixa):
+    def test_entrada_aberta_fica_em_a_receber_e_vira_recebido_no_check(self):
+        self.criar_entrada(valor=Decimal("5000.00"))
+        garantir_previstos_do_mes()
+
+        resposta = self.client.get(self.url)
+
+        self.assertEqual(
+            resposta.context["total_a_receber"], Decimal("5000.00")
+        )
+        self.assertEqual(len(resposta.context["previstos_receita"]), 1)
+        self.assertContains(resposta, "A receber")
+
+        previsto = Previsto.objects.get(entrada_fixa__isnull=False)
+        self.client.post(
+            reverse("financas:ignorar_previsto", args=[previsto.pk])
+        )
+
+        resposta = self.client.get(self.url)
+        self.assertEqual(resposta.context["total_a_receber"], Decimal("0.00"))
+        self.assertContains(resposta, "Recebido")
+
+
 class TelaInicialFixoDoMesTests(BaseEntradaFixa):
-    def test_mostra_entra_sai_e_sobra_na_ordem_decidida(self):
+    def test_mostra_entradas_compromissos_destinacoes_e_livre_na_ordem(self):
         self.criar_entrada(valor=Decimal("5000.00"))
         GastoFixo.objects.create(
             descricao="Aluguel",
@@ -260,25 +283,31 @@ class TelaInicialFixoDoMesTests(BaseEntradaFixa):
 
         resposta = self.client.get(reverse("financas:inicio"))
 
-        self.assertEqual(resposta.context["entra_fixo"], Decimal("5000.00"))
-        self.assertEqual(resposta.context["sai_fixo"], Decimal("1800.00"))
-        self.assertEqual(resposta.context["sobra_fixa"], Decimal("3200.00"))
+        self.assertEqual(
+            resposta.context["entradas_planejadas"], Decimal("5000.00")
+        )
+        self.assertEqual(
+            resposta.context["compromissos_planejados"], Decimal("1800.00")
+        )
+        self.assertEqual(
+            resposta.context["destinacoes_planejadas"], Decimal("0.00")
+        )
+        self.assertEqual(resposta.context["livre"], Decimal("3200.00"))
         corpo = resposta.content.decode()
         posicoes = [
             corpo.index(rotulo)
             for rotulo in [
                 "Saldo",
-                "Fixo do mês",
-                "Entra fixo",
-                "Sai fixo",
-                "Sobra fixa",
-                "Gasto do mês",
-                "Previsto em aberto",
+                "Livre no mês",
+                "Entradas",
+                "Falta pagar",
+                "Gasto realizado",
+                "Para onde foi",
             ]
         ]
         self.assertEqual(posicoes, sorted(posicoes))
 
-    def test_sobra_fixa_negativa_mostra_sinal(self):
+    def test_livre_negativo_mostra_sinal(self):
         GastoFixo.objects.create(
             descricao="Aluguel",
             valor=Decimal("1800.00"),
@@ -289,7 +318,7 @@ class TelaInicialFixoDoMesTests(BaseEntradaFixa):
 
         resposta = self.client.get(reverse("financas:inicio"))
 
-        self.assertEqual(resposta.context["sobra_fixa"], Decimal("-1800.00"))
+        self.assertEqual(resposta.context["livre"], Decimal("-1800.00"))
         self.assertContains(resposta, "-R$ 1.800,00")
 
     def test_previsto_de_receita_nao_entra_no_aberto_nem_no_gasto_do_mes(self):
@@ -297,11 +326,13 @@ class TelaInicialFixoDoMesTests(BaseEntradaFixa):
 
         resposta = self.client.get(reverse("financas:inicio"))
 
-        self.assertEqual(resposta.context["entra_fixo"], Decimal("5000.00"))
+        self.assertEqual(
+            resposta.context["entradas_planejadas"], Decimal("5000.00")
+        )
         self.assertEqual(resposta.context["previsto_aberto"], Decimal("0.00"))
         self.assertEqual(resposta.context["gasto_mes"], Decimal("0.00"))
 
-    def test_entrada_inativa_nao_soma_no_entra_fixo(self):
+    def test_entrada_inativa_nao_soma_nas_entradas_planejadas(self):
         self.criar_entrada(valor=Decimal("5000.00"))
         self.criar_entrada(
             descricao="Extra antigo",
@@ -311,4 +342,6 @@ class TelaInicialFixoDoMesTests(BaseEntradaFixa):
 
         resposta = self.client.get(reverse("financas:inicio"))
 
-        self.assertEqual(resposta.context["entra_fixo"], Decimal("5000.00"))
+        self.assertEqual(
+            resposta.context["entradas_planejadas"], Decimal("5000.00")
+        )

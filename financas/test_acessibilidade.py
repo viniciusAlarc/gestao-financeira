@@ -62,7 +62,7 @@ class LinkAtivoTests(BaseAcessibilidade):
         telas = [
             ("financas:inicio", "/", "Início"),
             ("financas:lancamentos", "/lancamentos/", "Lançamentos"),
-            ("financas:previstos", "/previstos/", "Previstos"),
+            ("financas:previstos", "/previstos/", "Mês"),
             ("financas:relatorio", "/relatorio/", "Relatório"),
             ("financas:rotina", "/rotina/", "Rotina"),
         ]
@@ -176,6 +176,7 @@ class FocoVisivelTests(SimpleTestCase):
             "button:focus-visible",
             "input:focus-visible",
             "select:focus-visible",
+            "summary:focus-visible",
             'input[type="date"]:focus-within',
         ):
             with self.subTest(seletor=seletor):

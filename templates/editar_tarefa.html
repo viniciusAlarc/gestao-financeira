@@ -11,6 +11,7 @@
   <label for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
   {{ form.titulo }}
   {% if form.titulo.errors %}<p class="erro" id="{{ form.titulo.auto_id }}_error" role="alert">{{ form.titulo.errors|join:" " }}</p>{% endif %}
+  {% include "_campo_dias_semana.html" %}
   <button type="submit" class="botao-primario">Salvar tarefa</button>
 </form>
 

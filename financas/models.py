@@ -1,6 +1,8 @@
 """Modelo de dado da v1.
 
 Quatro peças, fechadas na fase 0 em 2026-11-01: Conta, Categoria, Movimento e Previsto.
+Em 2026-11-26 entraram `Destinacao` e `PlanoDestinacao`: o planejado mensal de uma
+categoria, separado do compromisso com vencimento.
 
 Regras de dinheiro que valem aqui dentro:
 - `Decimal` com 2 casas, nunca `float`.
@@ -10,9 +12,11 @@ Regras de dinheiro que valem aqui dentro:
   (`cancelado` + quem/quando) e o registro sai de todos os totais, mas continua no banco.
 """
 
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q, Sum
@@ -126,6 +130,8 @@ class Movimento(models.Model):
         PLUGGY = "pluggy", "Pluggy"
         # Mantido porque movimentos já importados na fase 7 podem ter este valor.
         INTER = "inter", "Inter"
+        # Importado da API Pix do Efí (integração de 2026-11-28).
+        EFI = "efi", "Efí"
 
     data = models.DateField("data")
     valor = models.DecimalField(
@@ -216,7 +222,7 @@ class Movimento(models.Model):
 
     @property
     def pode_ser_desfeito(self) -> bool:
-        """Só lançamento manual ativo. Importado do Inter não: o banco é a fonte."""
+        """Só lançamento manual ativo. Importado do banco não: o banco é a fonte."""
         return self.origem == self.Origem.MANUAL and not self.cancelado
 
 
@@ -310,6 +316,103 @@ class EntradaFixa(models.Model):
 
     def __str__(self) -> str:
         return f"{self.descricao} · todo dia {self.dia_recebimento} · {self.valor}"
+
+
+class Destinacao(models.Model):
+    """Planejamento mensal de uma categoria de despesa (decisão de 2026-11-26).
+
+    Não tem vencimento, conta nem status: o gasto é a soma dos movimentos da
+    categoria no mês, e o número que importa é `planejado − gasto = resta`.
+    Pagar em partes é normal; não existe check "Pago".
+
+    O cadastro é a intenção que se repete todo mês; `PlanoDestinacao` guarda a
+    fotografia de cada mês para o passado não mudar quando o valor é editado.
+    """
+
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.PROTECT,
+        related_name="destinacoes",
+        verbose_name="categoria",
+    )
+    valor = models.DecimalField(
+        "valor mensal",
+        max_digits=15,
+        decimal_places=2,
+        validators=[MinValueValidator(VALOR_MINIMO)],
+    )
+    ativa = models.BooleanField("ativa", default=True)
+    criado_em = models.DateTimeField("criado em", auto_now_add=True)
+
+    class Meta:
+        ordering = ["categoria__nome"]
+        verbose_name = "destinação"
+        verbose_name_plural = "destinações"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["categoria"],
+                condition=Q(ativa=True),
+                name="destinacao_ativa_unica_por_categoria",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.categoria.nome} · {self.valor}"
+
+
+class PlanoDestinacao(models.Model):
+    """O valor planejado de uma destinação em um mês (decisão de 2026-11-26).
+
+    É a fotografia que congela o histórico: editar o cadastro atualiza o plano
+    do mês corrente, nunca o dos meses anteriores. Não guarda gasto: ele é
+    calculado a cada leitura, somando os movimentos da categoria.
+    """
+
+    destinacao = models.ForeignKey(
+        Destinacao,
+        on_delete=models.PROTECT,
+        related_name="planos",
+        verbose_name="destinação",
+    )
+    competencia = models.DateField(
+        "competência",
+        help_text="Primeiro dia do mês a que o plano pertence.",
+    )
+    valor = models.DecimalField(
+        "valor",
+        max_digits=15,
+        decimal_places=2,
+        validators=[MinValueValidator(VALOR_MINIMO)],
+    )
+    ativo = models.BooleanField(
+        "ativo",
+        default=True,
+        help_text=(
+            "Desligado, a destinação não vale neste mês: sai da lista e do "
+            "total, mas o plano fica guardado para poder voltar."
+        ),
+    )
+    criado_em = models.DateTimeField("criado em", auto_now_add=True)
+
+    class Meta:
+        ordering = ["competencia", "destinacao__categoria__nome"]
+        verbose_name = "plano de destinação"
+        verbose_name_plural = "planos de destinação"
+        indexes = [
+            models.Index(fields=["competencia"], name="plano_dest_comp_idx"),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["destinacao", "competencia"],
+                name="plano_destinacao_unico_por_mes",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.destinacao.categoria.nome} · "
+            f"{self.competencia:%m/%Y} · {self.valor}"
+        )
 
 
 class Previsto(models.Model):
@@ -415,13 +518,28 @@ class Previsto(models.Model):
 
 
 class Tarefa(models.Model):
-    """Tarefa da rotina diária de uma pessoa (2026-11-22).
+    """Tarefa da rotina diária de uma pessoa (2026-11-22; dias em 2026-11-29).
 
     A rotina é a mesma lista todo dia: a tarefa não é recriada e o check não mora
     nela. Quem diz "concluída hoje" é `ConclusaoTarefa`, com uma linha por dia.
     Sem linha na data de hoje, a tarefa aparece em aberto; é isso que faz o check
     reiniciar à meia-noite sem apagar o histórico dos dias anteriores.
+
+    `dias_semana` guarda os dias ISO em que a tarefa vale (0 = segunda, 6 =
+    domingo), sem separador. O padrão "0123456" mantém as tarefas antigas como
+    diárias. Dia fora da tarefa não entra na lista de hoje nem na conta do
+    calendário, então sábado e domingo de uma tarefa de dias úteis ficam neutros.
     """
+
+    DIAS_DA_SEMANA = (
+        ("0", "Seg"),
+        ("1", "Ter"),
+        ("2", "Qua"),
+        ("3", "Qui"),
+        ("4", "Sex"),
+        ("5", "Sáb"),
+        ("6", "Dom"),
+    )
 
     dono = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -430,6 +548,9 @@ class Tarefa(models.Model):
         verbose_name="dono",
     )
     titulo = models.CharField("título", max_length=120)
+    dias_semana = models.CharField(
+        "dias da semana", max_length=7, default="0123456"
+    )
     criada_em = models.DateTimeField("criada em", auto_now_add=True)
 
     class Meta:
@@ -439,6 +560,34 @@ class Tarefa(models.Model):
 
     def __str__(self) -> str:
         return self.titulo
+
+    @property
+    def dias(self) -> set[str]:
+        """Dias ISO em que a tarefa vale, para o formulário e para a leitura."""
+        return set(self.dias_semana or "")
+
+    @property
+    def dias_rotulo(self) -> str:
+        """Dias em texto para a seção "Outros dias": "Ter, Qui, Sáb"."""
+        if len(self.dias) == 7:
+            return "Todos os dias"
+        return ", ".join(
+            rotulo
+            for valor, rotulo in self.DIAS_DA_SEMANA
+            if valor in self.dias
+        )
+
+    def acontece_em(self, dia: date) -> bool:
+        """Se a tarefa vale no dia (a lista de hoje e o calendário usam isto)."""
+        return str(dia.weekday()) in self.dias
+
+    def clean(self):
+        """Defesa do admin e de qualquer escrita fora do TarefaForm."""
+        super().clean()
+        if not self.dias or not self.dias <= set("0123456"):
+            raise ValidationError(
+                {"dias_semana": "Escolha pelo menos um dia da semana."}
+            )
 
 
 class ConclusaoTarefa(models.Model):

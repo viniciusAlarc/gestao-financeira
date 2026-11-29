@@ -4,6 +4,7 @@ Fase 2 do plano (2026-11-01): a tela inicial responde, sem esforço, "quanto ten
 quanto gastei neste mês e o que está comprometido à frente".
 """
 
+import json
 import os
 import secrets
 from datetime import date, timedelta
@@ -25,9 +26,16 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from .destinacoes import (
+    atualizar_plano_do_mes,
+    gastos_por_categoria,
+    garantir_planos_do_mes,
+)
 from .forms import (
     CategoriaEdicaoForm,
     CategoriaForm,
+    ContaForm,
+    DestinacaoForm,
     EntradaFixaForm,
     GastoFixoForm,
     MovimentoRapidoForm,
@@ -39,17 +47,21 @@ from .gastos_fixos import (
     atualizar_previsto_do_mes,
     garantir_previstos_do_mes,
 )
+from .importacao_efi import data_de_corte, importar_pix
 from .models import (
     Categoria,
     ConclusaoTarefa,
     Conta,
+    Destinacao,
     EntradaFixa,
     GastoFixo,
     Movimento,
+    PlanoDestinacao,
     Previsto,
     Tarefa,
     TipoValor,
 )
+from .rotina import calendario_do_mes, detalhe_do_dia, perfis_reais
 from .templatetags.financas_extra import dinheiro
 
 ZERO = Decimal("0.00")
@@ -69,6 +81,17 @@ def _mes_da_querystring(request):
     return _mes_de_valor(request.GET.get("mes", ""))
 
 
+def _data_da_querystring(request):
+    """Data pedida em `?dia=AAAA-MM-DD`; ausente ou inválida vira None."""
+    valor = request.GET.get("dia", "").strip()
+    if not valor:
+        return None
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        return None
+
+
 def _mes_anterior(primeiro_dia):
     return (primeiro_dia - timedelta(days=1)).replace(day=1)
 
@@ -83,6 +106,26 @@ def _url_do_mes(nome_rota, quando):
     if quando.replace(day=1) == timezone.localdate().replace(day=1):
         return url
     return f"{url}?mes={quando:%Y-%m}"
+
+
+def _url_da_rotina(usuario, perfil, mes=None, dia=None):
+    """Link de `/rotina/` preservando o perfil visto e, opcionalmente, mês ou dia.
+
+    O dia tem precedência sobre o mês: o calendário abre no mês do dia pedido.
+    Mês corrente sai como URL limpa, igual às outras telas com navegação de mês.
+    """
+    parametros = []
+    if perfil.pk != usuario.pk:
+        parametros.append(f"perfil={perfil.pk}")
+    if dia is not None:
+        parametros.append(f"dia={dia:%Y-%m-%d}")
+    elif (
+        mes is not None
+        and mes.replace(day=1) != timezone.localdate().replace(day=1)
+    ):
+        parametros.append(f"mes={mes:%Y-%m}")
+    url = reverse("financas:rotina")
+    return f"{url}?{'&'.join(parametros)}" if parametros else url
 
 
 def _previstos_do_mes(mes, tipo=None):
@@ -115,20 +158,25 @@ def _mes_do_previsto(previsto):
 def inicio(request):
     """Os números da tela inicial, calculados a cada leitura (nunca guardados).
 
-    Ordem decidida em 2026-11-22: saldo → "Fixo do mês" → gasto do mês →
-    previsto em aberto. Leituras:
+    Ordem decidida em 2026-11-28 (F2 da reestruturação de UX): saldo →
+    "Livre no mês" (com a conta por extenso) → falta pagar e gasto realizado →
+    prévia de "para onde foi". Leituras:
     - Saldo: todas as contas, pela regra do plano (saldos iniciais + receitas − despesas).
-    - Fixo do mês: entra fixo (entradas fixas ativas), sai fixo (gastos fixos
-      ativos) e a sobra. Não se soma ao gasto do mês, que é o realizado.
-    - Gasto do mês: despesas do mês corrente, de todas as contas, menos as
+    - Livre no mês: entradas previstas − gastos fixos do mês − gastos variáveis
+      planejados. Não se soma ao gasto realizado.
+    - Gasto realizado: despesas do mês corrente, de todas as contas, menos as
       categorias marcadas como fora do gasto (ex.: Investimento).
-    - Previsto em aberto: só despesas abertas do mês corrente (decisão do dono).
+    - Falta pagar: só despesas abertas do mês corrente (decisão do dono).
+    - Para onde foi: as cinco maiores categorias do gasto realizado.
     """
     hoje = timezone.localdate()
+    mes = hoje.replace(day=1)
 
-    # Antes de somar, garante que o mês corrente tem o previsto de cada gasto
-    # fixo ativo. Idempotente; o custo é uma consulta aos cadastros.
+    # Antes de somar, garante que o mês corrente tem o previsto de cada cadastro
+    # fixo e o plano de cada destinação ativa. Idempotente; o custo é uma
+    # consulta aos cadastros.
     garantir_previstos_do_mes()
+    garantir_planos_do_mes()
 
     saldo_inicial = Conta.objects.aggregate(total=Sum("saldo_inicial"))["total"] or ZERO
     totais = Movimento.objects.filter(cancelado=False).aggregate(
@@ -137,51 +185,94 @@ def inicio(request):
     )
     saldo = saldo_inicial + (totais["receitas"] or ZERO) - (totais["despesas"] or ZERO)
 
-    gasto_mes = (
-        Movimento.objects.filter(
-            cancelado=False,
-            tipo=TipoValor.DESPESA,
-            data__year=hoje.year,
-            data__month=hoje.month,
-            categoria__entra_no_gasto=True,
-        ).aggregate(total=Sum("valor"))["total"]
-        or ZERO
+    despesas_do_mes = Movimento.objects.filter(
+        cancelado=False,
+        tipo=TipoValor.DESPESA,
+        data__year=hoje.year,
+        data__month=hoje.month,
+        categoria__entra_no_gasto=True,
     )
+    gasto_mes = despesas_do_mes.aggregate(total=Sum("valor"))["total"] or ZERO
+
+    # Prévia de "para onde foi" (2026-11-28): cinco maiores categorias do mês;
+    # o percentual usa o mesmo total do gasto realizado, para a conta fechar.
+    top_categorias = list(
+        despesas_do_mes.values("categoria__nome")
+        .annotate(total=Sum("valor"))
+        .order_by("-total", "categoria__nome")[:5]
+    )
+    for item in top_categorias:
+        item["percentual"] = (
+            (item["total"] / gasto_mes * 100).quantize(Decimal("0.1"))
+            if gasto_mes
+            else ZERO
+        )
 
     # Decisão do dono de 2026-11-22: o "previsto em aberto" é o do mês corrente
     # (só despesas). O aberto de um mês anterior fica no mês dele e não soma aqui.
-    previsto_aberto = (
-        _previstos_do_mes(hoje.replace(day=1), tipo=TipoValor.DESPESA)
-        .filter(status=Previsto.Status.ABERTO)
+    abertas = _previstos_do_mes(mes, tipo=TipoValor.DESPESA).filter(
+        status=Previsto.Status.ABERTO
+    )
+    previsto_aberto = abertas.aggregate(total=Sum("valor"))["total"] or ZERO
+    qtd_aberta = abertas.count()
+    proximas_contas = list(
+        abertas.select_related("categoria").order_by("vencimento", "id")[:5]
+    )
+
+    # "Planejado do mês" (decisão de 2026-11-26): as entradas previstas do mês
+    # menos os compromissos e as destinações planejadas. O gasto do mês é o
+    # realizado e não entra aqui. O status `ignorado` é o "Pago" sem movimento
+    # da tela; ele continua no planejado, porque o dinheiro foi resolvido. O
+    # previsto que sai do mês é apagado pela desativação do gasto fixo.
+    entradas_planejadas = (
+        _previstos_do_mes(mes, tipo=TipoValor.RECEITA)
         .aggregate(total=Sum("valor"))["total"]
         or ZERO
     )
+    compromissos_planejados = (
+        _previstos_do_mes(mes, tipo=TipoValor.DESPESA)
+        .aggregate(total=Sum("valor"))["total"]
+        or ZERO
+    )
+    planos_do_mes = list(
+        PlanoDestinacao.objects.filter(competencia=mes, ativo=True).values_list(
+            "destinacao__categoria_id", "valor"
+        )
+    )
+    destinacoes_planejadas = sum((valor for _, valor in planos_do_mes), ZERO)
+    gastos_destinacao = gastos_por_categoria(mes)
+    destinacoes_gasto = sum(
+        (gastos_destinacao.get(categoria_id, ZERO) for categoria_id, _ in planos_do_mes),
+        ZERO,
+    )
+    destinacoes_resta = destinacoes_planejadas - destinacoes_gasto
+    livre = entradas_planejadas - compromissos_planejados - destinacoes_planejadas
 
-    # Bloco "Fixo do mês" (decisão de 2026-11-22): entra fixo vem das entradas
-    # fixas ativas, sai fixo dos gastos fixos ativos e a sobra é a diferença.
-    # Esses números não se somam ao gasto do mês, que é o realizado.
-    entra_fixo = (
-        EntradaFixa.objects.filter(ativo=True).aggregate(total=Sum("valor"))[
-            "total"
-        ]
-        or ZERO
+    # Estado vazio (2026-11-28): o cartão de primeiros passos só aparece quando
+    # não há lançamento, conta do mês nem plano por categoria.
+    tem_dados = (
+        Movimento.objects.filter(cancelado=False).exists()
+        or Previsto.objects.exists()
+        or PlanoDestinacao.objects.exists()
     )
-    sai_fixo = (
-        GastoFixo.objects.filter(ativo=True).aggregate(total=Sum("valor"))["total"]
-        or ZERO
-    )
-    sobra_fixa = entra_fixo - sai_fixo
 
     return render(
         request,
         "inicio.html",
         {
             "saldo": saldo,
-            "entra_fixo": entra_fixo,
-            "sai_fixo": sai_fixo,
-            "sobra_fixa": sobra_fixa,
+            "entradas_planejadas": entradas_planejadas,
+            "compromissos_planejados": compromissos_planejados,
+            "destinacoes_planejadas": destinacoes_planejadas,
+            "destinacoes_gasto": destinacoes_gasto,
+            "destinacoes_resta": destinacoes_resta,
+            "livre": livre,
             "gasto_mes": gasto_mes,
             "previsto_aberto": previsto_aberto,
+            "qtd_aberta": qtd_aberta,
+            "proximas_contas": proximas_contas,
+            "top_categorias": top_categorias,
+            "tem_dados": tem_dados,
             "hoje": hoje,
         },
     )
@@ -193,9 +284,12 @@ def lancamentos(request):
 
     Decisões de 2026-11-03: o tipo vem da categoria escolhida e a conta é a
     marcada como padrão. Sem conta padrão ativa, a tela explica o que fazer em
-    vez de escolher uma conta em silêncio. O total exibido é o de despesas.
-    Decisão de 2026-11-08: a data do lançamento é editável e nasce hoje; a lista
-    aceita `?mes=AAAA-MM` e movimento desfeito não aparece.
+    vez de escolher uma conta em silêncio.
+
+    F4 da reestruturação de UX (2026-11-28): a lista vem primeiro e o formulário
+    só aparece com `?novo=1` no celular (no desktop ele fica no painel lateral).
+    O total usa o mesmo escopo do "Gasto realizado" da home e do Relatório: só
+    categorias que entram no gasto (D-UX-5). A linha inteira leva para a edição.
     """
     hoje = timezone.localdate()
     mes = _mes_da_querystring(request)
@@ -204,6 +298,7 @@ def lancamentos(request):
     pode_lancar = conta_padrao is not None and tem_categoria_ativa
 
     form = MovimentoRapidoForm(request.POST or None) if pode_lancar else None
+    mostrar_form = bool(request.GET.get("novo")) or request.method == "POST"
 
     if request.method == "POST" and form is not None and form.is_valid():
         movimento = form.save(commit=False)
@@ -226,7 +321,9 @@ def lancamentos(request):
         .order_by("-data", "-id")
     )
     total_despesas = (
-        movimentos.filter(tipo=TipoValor.DESPESA).aggregate(total=Sum("valor"))["total"]
+        movimentos.filter(
+            tipo=TipoValor.DESPESA, categoria__entra_no_gasto=True
+        ).aggregate(total=Sum("valor"))["total"]
         or ZERO
     )
     dias = [
@@ -241,6 +338,7 @@ def lancamentos(request):
             "form": form,
             "dias": dias,
             "total_despesas": total_despesas,
+            "mostrar_form": mostrar_form,
             "conta_padrao": conta_padrao,
             "tem_categoria_ativa": tem_categoria_ativa,
             "hoje": hoje,
@@ -256,9 +354,9 @@ def _motivo_sem_edicao(movimento):
     if movimento.cancelado:
         return "Este lançamento foi desfeito e não pode ser editado."
     if movimento.origem != Movimento.Origem.MANUAL:
-        return "Lançamento importado do Inter não pode ser editado: o banco é a fonte."
+        return "Lançamento importado do banco não pode ser editado: o banco é a fonte."
     return (
-        "Este lançamento veio de um previsto pago. "
+        "Este lançamento veio de um gasto fixo pago. "
         "Desfaça o pagamento e lance de novo."
     )
 
@@ -267,13 +365,18 @@ def _motivo_sem_edicao(movimento):
 def editar_movimento(request, pk):
     """Corrige data, valor e categoria de um lançamento manual (2026-11-08).
 
-    Importado do Inter e lançamento vindo de previsto pago não entram: o primeiro
-    tem o banco como fonte; o segundo desalinharia o previsto do movimento.
+    Importado do banco e lançamento vindo de previsto pago não entram: o primeiro
+    tem o banco como fonte; o segundo desalinharia o previsto do movimento. A
+    partir da F4 (2026-11-28) esses casos abrem a tela de detalhe, que explica o
+    motivo e oferece o desfazer quando ele existe, em vez de sumir num redirect.
     """
     movimento = get_object_or_404(Movimento, pk=pk)
     if not movimento.pode_ser_editado:
-        messages.error(request, _motivo_sem_edicao(movimento))
-        return redirect(_url_do_mes("financas:lancamentos", movimento.data))
+        return render(
+            request,
+            "detalhe_movimento.html",
+            {"movimento": movimento, "motivo": _motivo_sem_edicao(movimento)},
+        )
 
     # O ModelForm zera `instance.data` na validação quando o campo vem vazio;
     # a data original precisa ser guardada antes para o caso de a pessoa limpar.
@@ -314,7 +417,7 @@ def desfazer_movimento(request, pk):
     if movimento.origem != Movimento.Origem.MANUAL:
         messages.error(
             request,
-            "Lançamento importado do Inter não pode ser desfeito: o banco é a fonte.",
+            "Lançamento importado do banco não pode ser desfeito: o banco é a fonte.",
         )
         return redirect(destino)
 
@@ -336,7 +439,7 @@ def desfazer_movimento(request, pk):
         f"{dinheiro(movimento.valor)}"
     )
     if previsto_reaberto:
-        texto += " O previsto voltou para aberto."
+        texto += " O gasto fixo voltou para aberto."
     messages.success(request, texto)
     return redirect(destino)
 
@@ -355,9 +458,15 @@ def previstos(request):
     rota `pagar_previsto` continua existindo para pagamento manual fora da tela.
     A entrada fixa (2026-11-22) entra como previsto de receita na mesma lista;
     ela não soma no gasto do mês nem no previsto em aberto de despesas.
+
+    Decisão do dono de 2026-11-26: a aba passa a se chamar "Mês" e ganha o
+    bloco de destinações. A destinação não tem vencimento nem check; o gasto é
+    a soma dos lançamentos da categoria no mês, sem os pagamentos de compromisso.
     """
     garantir_previstos_do_mes()
+    garantir_planos_do_mes()
     mes = _mes_da_querystring(request)
+    hoje = timezone.localdate()
     conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
     tem_categoria_despesa_ativa = Categoria.objects.filter(
         ativa=True, tipo=TipoValor.DESPESA
@@ -367,14 +476,30 @@ def previstos(request):
     ).exists()
     pode_criar = conta_padrao is not None and tem_categoria_despesa_ativa
     pode_criar_entrada = conta_padrao is not None and tem_categoria_receita_ativa
+    # A destinação não precisa de conta: ela não gera movimento nem vencimento.
+    pode_criar_destinacao = tem_categoria_despesa_ativa
 
     form_fixo = GastoFixoForm(prefix="fixo") if pode_criar else None
     form = PrevistoForm() if pode_criar else None
     form_entrada = EntradaFixaForm(prefix="entrada") if pode_criar_entrada else None
+    form_destinacao = (
+        DestinacaoForm(prefix="destinacao") if pode_criar_destinacao else None
+    )
+    # O "+ Adicionar" da tela escolhe um formulário por `?novo=...` (F3, 2026-11-28).
+    form_aberto = request.GET.get("novo", "").strip()
 
     if request.method == "POST":
         enviou_fixo = "fixo-dia_vencimento" in request.POST
         enviou_entrada = "entrada-dia_recebimento" in request.POST
+        enviou_destinacao = "destinacao-valor" in request.POST
+        if enviou_fixo:
+            form_aberto = "fixo"
+        elif enviou_entrada:
+            form_aberto = "entrada"
+        elif enviou_destinacao:
+            form_aberto = "variavel"
+        else:
+            form_aberto = "avulso"
         if enviou_fixo and pode_criar:
             form_fixo = GastoFixoForm(request.POST, prefix="fixo")
             if form_fixo.is_valid():
@@ -401,6 +526,20 @@ def previstos(request):
                     f"todo dia {entrada.dia_recebimento}",
                 )
                 return redirect("financas:previstos")
+        elif enviou_destinacao:
+            if pode_criar_destinacao:
+                form_destinacao = DestinacaoForm(
+                    request.POST, prefix="destinacao"
+                )
+                if form_destinacao.is_valid():
+                    destinacao = form_destinacao.save()
+                    garantir_planos_do_mes()
+                    messages.success(
+                        request,
+                        f"Gasto variável: {destinacao.categoria.nome} · "
+                        f"{dinheiro(destinacao.valor)} por mês",
+                    )
+                    return redirect("financas:previstos")
         elif pode_criar:
             form = PrevistoForm(request.POST)
             if form.is_valid():
@@ -411,22 +550,10 @@ def previstos(request):
                 previsto.save()
                 messages.success(
                     request,
-                    f"Previsto: {previsto.descricao} · {dinheiro(previsto.valor)}",
+                    f"Gasto fixo avulso: {previsto.descricao} · {dinheiro(previsto.valor)}",
                 )
                 return redirect("financas:previstos")
 
-    entradas_fixas = EntradaFixa.objects.select_related(
-        "categoria", "conta"
-    ).order_by("descricao")
-    total_entradas = (
-        EntradaFixa.objects.filter(ativo=True).aggregate(total=Sum("valor"))[
-            "total"
-        ]
-        or ZERO
-    )
-    gastos_fixos = GastoFixo.objects.select_related(
-        "categoria", "conta"
-    ).order_by("descricao")
     # Quanto os fixos custam por mês (2026-11-08): só os ativos, porque são os
     # que geram previsto; o inativo fica na lista como histórico do cadastro.
     total_fixos = (
@@ -461,6 +588,95 @@ def previstos(request):
         if previsto.tipo == TipoValor.DESPESA
         and previsto.status == Previsto.Status.IGNORADO
     )
+    # A tela separa as despesas (gasto fixo) das entradas. O check da entrada
+    # chama o mesmo `ignorar`, mas a tela e a mensagem dizem "Recebido".
+    previstos_despesa = [
+        previsto
+        for previsto in lista_previstos
+        if previsto.tipo == TipoValor.DESPESA
+    ]
+    previstos_receita = [
+        previsto
+        for previsto in lista_previstos
+        if previsto.tipo == TipoValor.RECEITA
+    ]
+    # Totais do mês usados no cabeçalho e no rodapé "Livre no mês" (F3). São os
+    # mesmos números da home: entradas − gastos fixos − gastos variáveis.
+    entradas_planejadas_mes = (
+        _previstos_do_mes(mes, tipo=TipoValor.RECEITA)
+        .aggregate(total=Sum("valor"))["total"]
+        or ZERO
+    )
+    compromissos_planejados_mes = (
+        _previstos_do_mes(mes, tipo=TipoValor.DESPESA)
+        .aggregate(total=Sum("valor"))["total"]
+        or ZERO
+    )
+    # Agrupamento por urgência (F3): o que está atrasado vem primeiro, depois o
+    # que vence nesta semana, o resto e, por fim, o que já foi pago.
+    grupos_despesa = [
+        {"chave": "atrasadas", "titulo": "Atrasadas", "itens": []},
+        {"chave": "semana", "titulo": "Esta semana", "itens": []},
+        {"chave": "mais_tarde", "titulo": "Mais tarde", "itens": []},
+        {"chave": "pagas", "titulo": "Pagas", "itens": []},
+    ]
+    mapa_grupos = {grupo["chave"]: grupo for grupo in grupos_despesa}
+    limite_semana = hoje + timedelta(days=7)
+    for previsto in previstos_despesa:
+        if previsto.status == Previsto.Status.IGNORADO:
+            chave = "pagas"
+        elif previsto.vencimento < hoje:
+            chave = "atrasadas"
+        elif previsto.vencimento <= limite_semana:
+            chave = "semana"
+        else:
+            chave = "mais_tarde"
+        mapa_grupos[chave]["itens"].append(previsto)
+    entradas_abertas = [
+        previsto
+        for previsto in previstos_receita
+        if previsto.status == Previsto.Status.ABERTO
+    ]
+    total_a_receber = sum((previsto.valor for previsto in entradas_abertas), ZERO)
+    qtd_a_receber = len(entradas_abertas)
+
+    # Destinações do mês (decisão de 2026-11-26). O plano inativo fica na
+    # lista para poder voltar, mas não entra no total; o gasto é a soma dos
+    # movimentos da categoria no mês, sem os pagamentos de compromisso.
+    planos = list(
+        PlanoDestinacao.objects.filter(competencia=mes)
+        .select_related("destinacao__categoria")
+        .order_by("destinacao__categoria__nome")
+    )
+    gastos_destinacao = gastos_por_categoria(mes)
+    destinacoes_do_mes = []
+    total_destinacoes = ZERO
+    total_gasto_destinacoes = ZERO
+    for plano in planos:
+        gasto = gastos_destinacao.get(plano.destinacao.categoria_id, ZERO)
+        if plano.ativo:
+            total_destinacoes += plano.valor
+            total_gasto_destinacoes += gasto
+        percentual = (
+            min(int((gasto / plano.valor) * 100), 100)
+            if plano.valor > 0
+            else 0
+        )
+        destinacoes_do_mes.append(
+            {
+                "plano": plano,
+                "destinacao": plano.destinacao,
+                "gasto": gasto,
+                "resta": plano.valor - gasto,
+                "percentual": percentual,
+            }
+        )
+    total_resta_destinacoes = total_destinacoes - total_gasto_destinacoes
+    livre = (
+        entradas_planejadas_mes
+        - compromissos_planejados_mes
+        - total_destinacoes
+    )
 
     return render(
         request,
@@ -469,21 +685,56 @@ def previstos(request):
             "form": form,
             "form_fixo": form_fixo,
             "form_entrada": form_entrada,
-            "entradas_fixas": entradas_fixas,
-            "total_entradas": total_entradas,
-            "gastos_fixos": gastos_fixos,
+            "form_destinacao": form_destinacao,
+            "form_aberto": form_aberto,
             "total_fixos": total_fixos,
             "previstos": previstos_do_mes,
             "total_aberto": total_aberto,
             "qtd_aberta": qtd_aberta,
             "qtd_paga": qtd_paga,
-            "hoje": timezone.localdate(),
+            "previstos_despesa": previstos_despesa,
+            "previstos_receita": previstos_receita,
+            "grupos_despesa": grupos_despesa,
+            "entradas_planejadas_mes": entradas_planejadas_mes,
+            "compromissos_planejados_mes": compromissos_planejados_mes,
+            "livre": livre,
+            "total_a_receber": total_a_receber,
+            "qtd_a_receber": qtd_a_receber,
+            "destinacoes": destinacoes_do_mes,
+            "total_destinacoes": total_destinacoes,
+            "total_gasto_destinacoes": total_gasto_destinacoes,
+            "total_resta_destinacoes": total_resta_destinacoes,
+            "hoje": hoje,
             "conta_padrao": conta_padrao,
             "tem_categoria_despesa_ativa": tem_categoria_despesa_ativa,
             "tem_categoria_receita_ativa": tem_categoria_receita_ativa,
             "mes_atual": mes,
             "mes_anterior": _mes_anterior(mes),
             "mes_seguinte": _mes_seguinte(mes),
+        },
+    )
+
+
+@login_required
+def cadastros(request):
+    """Gastos fixos e entradas que se repetem, fora do mês (F3, 2026-11-28).
+
+    A tela Mês mostra o mês; esta mostra os cadastros que geram as contas de
+    cada mês. Editar vale do mês atual para frente; desativar para de gerar os
+    meses seguintes e não apaga o histórico.
+    """
+    gastos_fixos = GastoFixo.objects.select_related(
+        "categoria", "conta"
+    ).order_by("descricao")
+    entradas_fixas = EntradaFixa.objects.select_related(
+        "categoria", "conta"
+    ).order_by("descricao")
+    return render(
+        request,
+        "cadastros.html",
+        {
+            "gastos_fixos": gastos_fixos,
+            "entradas_fixas": entradas_fixas,
         },
     )
 
@@ -514,6 +765,110 @@ def editar_gasto_fixo(request, pk):
 
 
 @login_required
+@require_POST
+@transaction.atomic
+def desativar_gasto_fixo(request, pk):
+    """Desativa o gasto fixo e apaga o previsto aberto do mês corrente.
+
+    Decisão de 2026-11-26: desativar não apaga histórico. O previsto aberto do
+    mês não tem movimento, então pode sair de vez: ele não entra no aberto, no
+    planejado nem na lista. Os meses anteriores e o cadastro (PROTECT) ficam.
+    """
+    gasto = get_object_or_404(GastoFixo.objects.select_for_update(), pk=pk)
+    if not gasto.ativo:
+        messages.info(request, "Este gasto fixo já está inativo.")
+        return redirect("financas:previstos")
+
+    gasto.ativo = False
+    gasto.save(update_fields=["ativo"])
+    removidos, _ = Previsto.objects.filter(
+        fixo=gasto,
+        competencia=timezone.localdate().replace(day=1),
+        status=Previsto.Status.ABERTO,
+    ).delete()
+
+    texto = f"Gasto fixo desativado: {gasto.descricao}."
+    if removidos:
+        texto += " O gasto fixo aberto deste mês foi removido."
+    messages.success(request, texto)
+    if request.POST.get("voltar") == "cadastros":
+        return redirect("financas:cadastros")
+    return redirect("financas:previstos")
+
+
+@login_required
+def editar_destinacao(request, pk):
+    """Edita o cadastro da destinação; o plano do mês corrente acompanha.
+
+    Meses passados não mudam. Desativar para de gerar os meses seguintes; o
+    plano do mês corrente fica e pode ser removido pela tela "Mês".
+    """
+    destinacao = get_object_or_404(Destinacao, pk=pk)
+    form = DestinacaoForm(
+        request.POST or None, instance=destinacao, prefix="destinacao"
+    )
+    if request.method == "POST" and form.is_valid():
+        destinacao = form.save()
+        if destinacao.ativa:
+            garantir_planos_do_mes()
+            atualizar_plano_do_mes(destinacao)
+        messages.success(
+            request, f"Gasto variável atualizado: {destinacao.categoria.nome}"
+        )
+        return redirect("financas:previstos")
+
+    return render(
+        request,
+        "editar_destinacao.html",
+        {"form": form, "destinacao": destinacao},
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def alternar_destinacao_do_mes(request, pk):
+    """Tira ou devolve a destinação no mês escolhido, sem apagar o plano.
+
+    O plano inativo fica guardado: a geração do mês não o recria, e a mesma
+    ação devolve com o valor do cadastro. É o "Remover do mês" da tela "Mês".
+    """
+    destinacao = get_object_or_404(Destinacao, pk=pk)
+    mes = _mes_de_valor(request.POST.get("mes", ""))
+    plano = PlanoDestinacao.objects.filter(
+        destinacao=destinacao, competencia=mes
+    ).first()
+
+    if plano is None:
+        PlanoDestinacao.objects.create(
+            destinacao=destinacao,
+            competencia=mes,
+            valor=destinacao.valor,
+            ativo=True,
+        )
+        messages.success(
+            request,
+            f"Gasto variável planejado no mês: {destinacao.categoria.nome}",
+        )
+    elif plano.ativo:
+        plano.ativo = False
+        plano.save(update_fields=["ativo"])
+        messages.success(
+            request,
+            f"Gasto variável removido do mês: {destinacao.categoria.nome}",
+        )
+    else:
+        plano.ativo = True
+        plano.valor = destinacao.valor
+        plano.save(update_fields=["ativo", "valor"])
+        messages.success(
+            request,
+            f"Gasto variável de volta ao mês: {destinacao.categoria.nome}",
+        )
+    return redirect(_url_do_mes("financas:previstos", mes))
+
+
+@login_required
 def editar_entrada_fixa(request, pk):
     """Edita o cadastro da entrada fixa (decisão de 2026-11-22).
 
@@ -539,6 +894,57 @@ def editar_entrada_fixa(request, pk):
         "editar_entrada_fixa.html",
         {"form": form, "entrada": entrada},
     )
+
+
+@login_required
+def contas(request):
+    """Lista e cria contas (F5, 2026-11-28).
+
+    O saldo de hoje é calculado (saldo inicial + receitas − despesas); só o
+    saldo inicial é digitado. A conta padrão é a usada pelo lançamento rápido;
+    o `save` do modelo desmarca as outras.
+    """
+    if request.method == "POST":
+        form = ContaForm(request.POST)
+        if form.is_valid():
+            conta = form.save()
+            messages.success(request, f"Conta criada: {conta.nome}")
+            return redirect("financas:contas")
+    else:
+        form = ContaForm()
+
+    return render(
+        request,
+        "contas.html",
+        {"form": form, "contas": Conta.objects.order_by("-padrao", "nome")},
+    )
+
+
+@login_required
+def editar_conta(request, pk):
+    conta = get_object_or_404(Conta, pk=pk)
+    form = ContaForm(request.POST or None, instance=conta)
+    if request.method == "POST" and form.is_valid():
+        conta = form.save()
+        messages.success(request, f"Conta atualizada: {conta.nome}")
+        return redirect("financas:contas")
+    return render(
+        request, "editar_conta.html", {"form": form, "conta": conta}
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def marcar_conta_padrao(request, pk):
+    conta = get_object_or_404(Conta.objects.select_for_update(), pk=pk)
+    if not conta.ativa:
+        messages.error(request, "Ative a conta antes de torná-la padrão.")
+        return redirect("financas:contas")
+    conta.padrao = True
+    conta.save()
+    messages.success(request, f"Conta padrão: {conta.nome}")
+    return redirect("financas:contas")
 
 
 @login_required
@@ -609,7 +1015,7 @@ def pagar_previsto(request, pk):
     )
 
     if previsto.status != Previsto.Status.ABERTO:
-        messages.info(request, "Este previsto já não está em aberto.")
+        messages.info(request, "Este gasto fixo já não está em aberto.")
         return redirect("financas:previstos")
 
     movimento = Movimento.objects.create(
@@ -643,19 +1049,29 @@ def ignorar_previsto(request, pk):
     mas no banco ele continua `ignorado` (sem migration). O app não faz
     transação, então o gasto real entra pela importação; marcar não cria
     `Movimento`. Par simétrico de `reabrir_previsto` (G10) e idempotente.
+    Na receita o mesmo check significa "Recebido".
     """
     previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
     if previsto.status == Previsto.Status.IGNORADO:
-        messages.info(request, "Este previsto já está pago.")
+        if previsto.tipo == TipoValor.RECEITA:
+            messages.info(request, "Esta entrada já está recebida.")
+        else:
+            messages.info(request, "Este gasto fixo já está pago.")
     elif previsto.status != Previsto.Status.ABERTO:
-        messages.error(request, "Só um previsto em aberto pode ser marcado como pago.")
+        messages.error(request, "Só um item em aberto pode ser resolvido.")
     else:
         previsto.status = Previsto.Status.IGNORADO
         previsto.save(update_fields=["status"])
-        messages.success(
-            request,
-            f"Pago: {previsto.descricao} · {dinheiro(previsto.valor)}",
-        )
+        if previsto.tipo == TipoValor.RECEITA:
+            messages.success(
+                request,
+                f"Recebido: {previsto.descricao} · {dinheiro(previsto.valor)}",
+            )
+        else:
+            messages.success(
+                request,
+                f"Pago: {previsto.descricao} · {dinheiro(previsto.valor)}",
+            )
     return redirect(_url_do_mes("financas:previstos", _mes_do_previsto(previsto)))
 
 
@@ -666,11 +1082,11 @@ def reabrir_previsto(request, pk):
     """Desfaz a resolução de um previsto, devolvendo-o para aberto."""
     previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
     if previsto.status == Previsto.Status.ABERTO:
-        messages.info(request, "Este previsto já está aberto.")
+        messages.info(request, "Este item já está em aberto.")
     elif previsto.status != Previsto.Status.IGNORADO:
         messages.error(
             request,
-            "Só um previsto resolvido pode ser desfeito. Para desfazer um pagamento, "
+            "Só um item resolvido pode ser desfeito. Para desfazer um pagamento, "
             "use o desfazer do lançamento.",
         )
     else:
@@ -754,47 +1170,80 @@ def _nome_de_perfil(usuario):
     return usuario.get_full_name() or usuario.get_username()
 
 
+def _tarefa_gerenciavel(pk, travar=False):
+    """Tarefa de um perfil real; a de usuário técnico responde 404 (G9).
+
+    `travar` pede `select_for_update` nas ações de check, que são atômicas.
+    """
+    consulta = Tarefa.objects.select_for_update() if travar else Tarefa.objects
+    return get_object_or_404(consulta, pk=pk, dono__in=perfis_reais())
+
+
 @login_required
 def rotina(request):
-    """Minhas tarefas de hoje e, em modo leitura, as do outro perfil.
+    """Tarefas de hoje do perfil escolhido, com escrita em qualquer perfil real.
 
-    `?perfil=<id>` abre a rotina da outra pessoa sem formulário e sem check:
-    o dono da tarefa sai sempre da sessão em toda ação de escrita (G9).
+    `?perfil=<id>` abre a rotina da outra pessoa; desde 2026-11-29 os dois
+    perfis reais criam, editam, excluem e marcam tarefa na rotina um do
+    outro, então não existe mais o modo somente leitura. Usuário técnico da
+    importação (Efí, Pluggy) não é perfil: não aparece no seletor e a rotina
+    dele responde 404 (G9).
+    O histórico (2026-11-27) usa `?mes=AAAA-MM` para o calendário e
+    `?dia=AAAA-MM-DD` para o detalhe do dia; o dia manda no mês exibido e o
+    perfil visto é preservado nos links. Desde 2026-11-29 a lista de hoje e o
+    calendário respeitam os dias da semana marcados em cada tarefa.
     """
     hoje = timezone.localdate()
-    outros = get_user_model().objects.filter(is_active=True).exclude(
-        pk=request.user.pk
-    )
+    perfis_visiveis = perfis_reais()
     perfis = [
-        {"pk": usuario.pk, "nome": _nome_de_perfil(usuario)}
-        for usuario in outros.order_by("first_name", "username")
+        {"pk": pessoa.pk, "nome": _nome_de_perfil(pessoa)}
+        for pessoa in perfis_visiveis
+        if pessoa.pk != request.user.pk
     ]
 
     dono = request.user
-    somente_leitura = False
     perfil_pedido = request.GET.get("perfil", "").strip()
     if perfil_pedido and perfil_pedido != str(request.user.pk):
         # Id não numérico também é "não existe": 404, nunca 500 (G9).
         if not perfil_pedido.isdigit():
             raise Http404("Perfil não encontrado.")
-        dono = get_object_or_404(outros, pk=int(perfil_pedido))
-        somente_leitura = True
+        dono = next(
+            (
+                pessoa
+                for pessoa in perfis_visiveis
+                if pessoa.pk == int(perfil_pedido)
+            ),
+            None,
+        )
+        if dono is None:
+            raise Http404("Perfil não encontrado.")
 
     if request.method == "POST":
-        if somente_leitura:
-            messages.error(request, "A rotina do outro perfil é somente leitura.")
-            return redirect(f"{reverse('financas:rotina')}?perfil={dono.pk}")
         form = TarefaForm(request.POST)
         if form.is_valid():
             tarefa = form.save(commit=False)
-            tarefa.dono = request.user
+            tarefa.dono = dono
             tarefa.save()
-            messages.success(request, f"Tarefa criada: {tarefa.titulo}")
-            return redirect("financas:rotina")
+            if dono.pk == request.user.pk:
+                messages.success(request, f"Tarefa criada: {tarefa.titulo}")
+            else:
+                messages.success(
+                    request,
+                    f"Tarefa criada para {_nome_de_perfil(dono)}: {tarefa.titulo}",
+                )
+            return redirect(_url_da_rotina(request.user, dono))
     else:
-        form = None if somente_leitura else TarefaForm()
+        form = TarefaForm()
 
-    tarefas = list(
+    dia_pedido = _data_da_querystring(request)
+    if dia_pedido and dia_pedido > hoje:
+        # Dia futuro não tem o que detalhar; vale o mês pedido (se houver).
+        dia_pedido = None
+    mes_atual = (
+        dia_pedido.replace(day=1) if dia_pedido else _mes_da_querystring(request)
+    )
+
+    todas = list(
         Tarefa.objects.filter(dono=dono)
         .annotate(
             concluida_hoje=Exists(
@@ -803,7 +1252,26 @@ def rotina(request):
         )
         .order_by("id")
     )
+    # Só é pendência hoje a tarefa cujo dia da semana está marcado nela; as
+    # demais ficam na seção recolhida "Outros dias", para não perder o Editar.
+    tarefas = [tarefa for tarefa in todas if tarefa.acontece_em(hoje)]
+    outras_tarefas = [
+        tarefa for tarefa in todas if not tarefa.acontece_em(hoje)
+    ]
     concluidas = sum(1 for tarefa in tarefas if tarefa.concluida_hoje)
+
+    semanas = calendario_do_mes(dono, mes_atual)
+    for semana in semanas:
+        for dia in semana:
+            if dia is None:
+                continue
+            dia.selecionado = dia.data == dia_pedido
+            if not dia.futuro and dia.total:
+                dia.link = _url_da_rotina(request.user, dono, dia=dia.data)
+
+    mes_anterior = _mes_anterior(mes_atual)
+    mes_seguinte = _mes_seguinte(mes_atual)
+    detalhe = detalhe_do_dia(dono, dia_pedido) if dia_pedido else None
 
     return render(
         request,
@@ -812,12 +1280,26 @@ def rotina(request):
             "perfis": perfis,
             "perfil_visto": dono,
             "nome_perfil_visto": _nome_de_perfil(dono),
-            "somente_leitura": somente_leitura,
+            "outro_perfil": dono.pk != request.user.pk,
             "form": form,
             "tarefas": tarefas,
+            "outras_tarefas": outras_tarefas,
             "total": len(tarefas),
             "concluidas": concluidas,
+            "tem_tarefas": bool(todas),
             "hoje": hoje,
+            "mes_atual": mes_atual,
+            "mes_anterior": mes_anterior,
+            "mes_seguinte": mes_seguinte,
+            "url_mes_anterior": _url_da_rotina(
+                request.user, dono, mes=mes_anterior
+            ),
+            "url_mes_seguinte": _url_da_rotina(
+                request.user, dono, mes=mes_seguinte
+            ),
+            "url_historico": _url_da_rotina(request.user, dono, mes=mes_atual),
+            "semanas": semanas,
+            "detalhe": detalhe,
         },
     )
 
@@ -826,10 +1308,8 @@ def rotina(request):
 @require_POST
 @transaction.atomic
 def concluir_tarefa(request, pk):
-    """Marca a tarefa do próprio usuário como concluída hoje (idempotente)."""
-    tarefa = get_object_or_404(
-        Tarefa.objects.select_for_update().filter(pk=pk, dono=request.user)
-    )
+    """Marca a tarefa de um perfil real como concluída hoje (idempotente)."""
+    tarefa = _tarefa_gerenciavel(pk, travar=True)
     _, criada = ConclusaoTarefa.objects.get_or_create(
         tarefa=tarefa, data=timezone.localdate()
     )
@@ -837,7 +1317,7 @@ def concluir_tarefa(request, pk):
         messages.success(request, f"Concluída: {tarefa.titulo}")
     else:
         messages.info(request, "Esta tarefa já estava concluída hoje.")
-    return redirect("financas:rotina")
+    return redirect(_url_da_rotina(request.user, tarefa.dono))
 
 
 @login_required
@@ -845,9 +1325,7 @@ def concluir_tarefa(request, pk):
 @transaction.atomic
 def desfazer_conclusao_tarefa(request, pk):
     """Desmarca a tarefa de hoje, preservando os dias anteriores (idempotente)."""
-    tarefa = get_object_or_404(
-        Tarefa.objects.select_for_update().filter(pk=pk, dono=request.user)
-    )
+    tarefa = _tarefa_gerenciavel(pk, travar=True)
     apagadas, _ = ConclusaoTarefa.objects.filter(
         tarefa=tarefa, data=timezone.localdate()
     ).delete()
@@ -855,18 +1333,18 @@ def desfazer_conclusao_tarefa(request, pk):
         messages.success(request, f"Reaberta: {tarefa.titulo}")
     else:
         messages.info(request, "Esta tarefa já estava em aberto.")
-    return redirect("financas:rotina")
+    return redirect(_url_da_rotina(request.user, tarefa.dono))
 
 
 @login_required
 def editar_tarefa(request, pk):
-    """Renomeia uma tarefa do próprio usuário; a do outro responde 404 (G9)."""
-    tarefa = get_object_or_404(Tarefa, pk=pk, dono=request.user)
+    """Renomeia tarefa de um perfil real; a de usuário técnico responde 404 (G9)."""
+    tarefa = _tarefa_gerenciavel(pk)
     form = TarefaForm(request.POST or None, instance=tarefa)
     if request.method == "POST" and form.is_valid():
         tarefa = form.save()
         messages.success(request, f"Tarefa atualizada: {tarefa.titulo}")
-        return redirect("financas:rotina")
+        return redirect(_url_da_rotina(request.user, tarefa.dono))
     return render(
         request,
         "editar_tarefa.html",
@@ -878,12 +1356,13 @@ def editar_tarefa(request, pk):
 @require_POST
 @transaction.atomic
 def excluir_tarefa(request, pk):
-    """Exclui a tarefa e o histórico dela; só o dono pode (G9)."""
-    tarefa = get_object_or_404(Tarefa, pk=pk, dono=request.user)
+    """Exclui a tarefa de um perfil real e o histórico dela (G9)."""
+    tarefa = _tarefa_gerenciavel(pk)
+    dono = tarefa.dono
     titulo = tarefa.titulo
     tarefa.delete()
     messages.success(request, f"Tarefa excluída: {titulo}")
-    return redirect("financas:rotina")
+    return redirect(_url_da_rotina(request.user, dono))
 
 
 @csrf_exempt
@@ -919,3 +1398,62 @@ def importar_pluggy_tarefa(request):
     except Exception as erro:
         return JsonResponse({"erro": str(erro)}, status=500)
     return JsonResponse({"ok": True, "resumo": saida.getvalue()})
+
+
+@csrf_exempt
+@require_POST
+def importar_efi_tarefa(request):
+    """Recebe os Pix lidos pelo coletor do GitHub Actions e importa (Fase 2).
+
+    O app no PythonAnywhere não fala com o Efí: toda chamada exige certificado de
+    cliente (mTLS) e o PythonAnywhere não suporta. Quem chama a API é o coletor
+    (`scripts/efi_coletor.py`), que POSTa aqui o JSON normalizado
+    `{"recebidos": [...], "enviados": [...]}`. A autenticação é o token do
+    header `X-Import-Token`, comparado com `IMPORT_TOKEN`; a conta de destino vem
+    de `EFI_CONTA`. Sem login e sem CSRF, porque não há sessão.
+    """
+    token = os.getenv("IMPORT_TOKEN", "").strip()
+    recebido = request.headers.get("X-Import-Token", "").strip()
+    if not token or not secrets.compare_digest(token, recebido):
+        return JsonResponse({"erro": "não autorizado"}, status=403)
+
+    nome_conta = os.getenv("EFI_CONTA", "").strip()
+    if not nome_conta:
+        return JsonResponse({"erro": "EFI_CONTA não configurada"}, status=500)
+    conta = Conta.objects.filter(nome=nome_conta).first()
+    if conta is None:
+        return JsonResponse(
+            {"erro": f"conta não encontrada: {nome_conta}"}, status=500
+        )
+
+    try:
+        corpo = json.loads(request.body or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"erro": "corpo não é JSON válido"}, status=400)
+    if not isinstance(corpo, dict):
+        return JsonResponse({"erro": "corpo precisa ser um objeto JSON"}, status=400)
+
+    recebidos = corpo.get("recebidos")
+    enviados = corpo.get("enviados")
+    if not isinstance(recebidos, list) or not isinstance(enviados, list):
+        return JsonResponse(
+            {"erro": "recebidos e enviados precisam ser listas"}, status=400
+        )
+
+    try:
+        corte = data_de_corte()
+    except ValueError as erro:
+        return JsonResponse({"erro": str(erro)}, status=500)
+
+    relatorio = importar_pix(recebidos, enviados, conta, data_corte=corte)
+    return JsonResponse(
+        {
+            "ok": not relatorio.erros,
+            "criados": len(relatorio.criados),
+            "pulados": len(relatorio.pulados),
+            "erros": [
+                {"id": erro.id_pix, "motivo": erro.motivo}
+                for erro in relatorio.erros
+            ],
+        }
+    )

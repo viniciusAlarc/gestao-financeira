@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block titulo %}Editar gasto variável{% endblock %}
+
+{% block conteudo %}
+<h1 class="titulo-pagina">Editar gasto variável</h1>
+
+<form method="post" class="formulario-rapido">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.categoria.id_for_label }}">{{ form.categoria.label }}</label>
+  {{ form.categoria }}
+  {% if form.categoria.errors %}<p class="erro" id="{{ form.categoria.auto_id }}_error" role="alert">{{ form.categoria.errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.valor.id_for_label }}">{{ form.valor.label }}</label>
+  {{ form.valor }}
+  {% if form.valor.help_text %}<p class="ajuda">{{ form.valor.help_text }}</p>{% endif %}
+  {% if form.valor.errors %}<p class="erro" id="{{ form.valor.auto_id }}_error" role="alert">{{ form.valor.errors|join:" " }}</p>{% endif %}
+  <label class="campo-checkbox" for="{{ form.ativa.id_for_label }}">
+    {{ form.ativa }}
+    <span>{{ form.ativa.label }}</span>
+  </label>
+  {% if form.ativa.errors %}<p class="erro" id="{{ form.ativa.auto_id }}_error" role="alert">{{ form.ativa.errors|join:" " }}</p>{% endif %}
+  <button type="submit" class="botao-primario">Salvar</button>
+</form>
+
+<p class="voltar"><a href="{% url 'financas:previstos' %}">Voltar para o mês</a></p>
+{% endblock %}

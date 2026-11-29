@@ -7,70 +7,166 @@
 
 {% if perfis %}
 <nav class="seletor-perfil" aria-label="Rotinas">
-  <a href="{% url 'financas:rotina' %}"{% if not somente_leitura %} class="ativo" aria-current="page"{% endif %}>Minhas</a>
+  <a href="{% url 'financas:rotina' %}"{% if perfil_visto.pk == request.user.pk %} class="ativo" aria-current="page"{% endif %}>Minhas</a>
   {% for perfil in perfis %}
-  <a href="{% url 'financas:rotina' %}?perfil={{ perfil.pk }}"{% if somente_leitura and perfil_visto.pk == perfil.pk %} class="ativo" aria-current="page"{% endif %}>{{ perfil.nome }}</a>
+  <a href="{% url 'financas:rotina' %}?perfil={{ perfil.pk }}"{% if perfil_visto.pk == perfil.pk %} class="ativo" aria-current="page"{% endif %}>{{ perfil.nome }}</a>
   {% endfor %}
 </nav>
 {% endif %}
 
-{% if somente_leitura %}
-<p class="rotina-aviso">Você está vendo a rotina de {{ nome_perfil_visto }}. Somente leitura.</p>
+{% if outro_perfil %}
+<p class="rotina-aviso">Você está na rotina de {{ nome_perfil_visto }}.</p>
 {% endif %}
 
 <p class="rotina-resumo">
   {% if total %}
   <strong>{{ concluidas }} de {{ total }}</strong> {% if total == 1 %}concluída{% else %}concluídas{% endif %} hoje
+  {% elif tem_tarefas %}
+  Nenhuma tarefa para hoje.
   {% else %}
   Nenhuma tarefa ainda.
   {% endif %}
 </p>
-
-{% if form %}
-<section class="lista-mes">
-  <h2 class="subtitulo">Nova tarefa</h2>
-  <form method="post" class="formulario-rapido">
-    {% csrf_token %}
-    {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
-    <label for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
-    {{ form.titulo }}
-    {% if form.titulo.errors %}<p class="erro" id="{{ form.titulo.auto_id }}_error" role="alert">{{ form.titulo.errors|join:" " }}</p>{% endif %}
-    <button type="submit" class="botao-primario">Adicionar tarefa</button>
-  </form>
-</section>
-{% endif %}
 
 <section class="lista-mes">
   {% if tarefas %}
   <ul class="movimentos lista-tarefas">
     {% for tarefa in tarefas %}
     <li class="movimento-compacto tarefa{% if tarefa.concluida_hoje %} tarefa-concluida{% endif %}">
-      {% if somente_leitura %}
-        <input type="checkbox" class="check-leitura" disabled{% if tarefa.concluida_hoje %} checked{% endif %} aria-label="{{ tarefa.titulo }}: {% if tarefa.concluida_hoje %}concluída{% else %}em aberto{% endif %}">
-        <span class="movimento-descricao">{{ tarefa.titulo }}</span>
+      {% if tarefa.concluida_hoje %}
+      <form method="post" action="{% url 'financas:desfazer_conclusao_tarefa' tarefa.pk %}" class="check-tarefa">
+        {% csrf_token %}
+        <input type="checkbox" id="tarefa-{{ tarefa.pk }}" checked onchange="this.form.submit()" aria-label="Desmarcar: {{ tarefa.titulo }}">
+        <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
+        <noscript><button type="submit" class="acao">Desmarcar</button></noscript>
+      </form>
       {% else %}
-        {% if tarefa.concluida_hoje %}
-        <form method="post" action="{% url 'financas:desfazer_conclusao_tarefa' tarefa.pk %}" class="check-tarefa">
-          {% csrf_token %}
-          <input type="checkbox" id="tarefa-{{ tarefa.pk }}" checked onchange="this.form.submit()" aria-label="Desmarcar: {{ tarefa.titulo }}">
-          <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
-          <noscript><button type="submit" class="acao">Desmarcar</button></noscript>
-        </form>
-        {% else %}
-        <form method="post" action="{% url 'financas:concluir_tarefa' tarefa.pk %}" class="check-tarefa">
-          {% csrf_token %}
-          <input type="checkbox" id="tarefa-{{ tarefa.pk }}" onchange="this.form.submit()" aria-label="Concluir: {{ tarefa.titulo }}">
-          <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
-          <noscript><button type="submit" class="acao">Concluir</button></noscript>
-        </form>
-        {% endif %}
-        <a class="acao" href="{% url 'financas:editar_tarefa' tarefa.pk %}" aria-label="Editar tarefa {{ tarefa.titulo }}">Editar</a>
+      <form method="post" action="{% url 'financas:concluir_tarefa' tarefa.pk %}" class="check-tarefa">
+        {% csrf_token %}
+        <input type="checkbox" id="tarefa-{{ tarefa.pk }}" onchange="this.form.submit()" aria-label="Concluir: {{ tarefa.titulo }}">
+        <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
+        <noscript><button type="submit" class="acao">Concluir</button></noscript>
+      </form>
       {% endif %}
+      <a class="acao" href="{% url 'financas:editar_tarefa' tarefa.pk %}" aria-label="Editar tarefa {{ tarefa.titulo }}">Editar</a>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="vazio">{% if somente_leitura %}{{ nome_perfil_visto }} ainda não cadastrou tarefas.{% else %}Nenhuma tarefa ainda. Adicione a primeira acima.{% endif %}</p>
+  <p class="vazio">
+    {% if outro_perfil %}
+      {% if tem_tarefas %}{{ nome_perfil_visto }} não tem tarefa para hoje.{% else %}{{ nome_perfil_visto }} ainda não cadastrou tarefas.{% endif %}
+    {% else %}
+      {% if tem_tarefas %}Nenhuma tarefa para hoje.{% else %}Nenhuma tarefa ainda.{% endif %}
+    {% endif %}
+  </p>
+  {% endif %}
+
+  {% if outras_tarefas %}
+  <details class="outros-dias">
+    <summary>{% if outras_tarefas|length == 1 %}Outro dia{% else %}Outros dias{% endif %} ({{ outras_tarefas|length }})</summary>
+    <ul class="movimentos lista-tarefas">
+      {% for tarefa in outras_tarefas %}
+      <li class="movimento-compacto tarefa">
+        <span class="movimento-descricao">
+          <span>{{ tarefa.titulo }}</span>
+          <span class="tarefa-dias">{{ tarefa.dias_rotulo }}</span>
+        </span>
+        <a class="acao" href="{% url 'financas:editar_tarefa' tarefa.pk %}" aria-label="Editar tarefa {{ tarefa.titulo }}">Editar</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </details>
   {% endif %}
 </section>
+
+{% if form %}
+<details class="form-novo"{% if form.errors %} open{% endif %}>
+  <summary class="acao">+ Nova tarefa</summary>
+  <form method="post" class="formulario-rapido">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+    <label for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
+    {{ form.titulo }}
+    {% if form.titulo.errors %}<p class="erro" id="{{ form.titulo.auto_id }}_error" role="alert">{{ form.titulo.errors|join:" " }}</p>{% endif %}
+    {% include "_campo_dias_semana.html" %}
+    <button type="submit" class="botao-primario">Adicionar tarefa</button>
+  </form>
+</details>
+{% endif %}
+
+<section class="lista-mes historico-rotina" aria-labelledby="titulo-historico-rotina">
+  <div class="historico-cabecalho">
+    <div>
+      <h2 class="subtitulo" id="titulo-historico-rotina">Histórico</h2>
+      <p class="mes-atual">{{ mes_atual|date:"F"|capfirst }} de {{ mes_atual|date:"Y" }}</p>
+    </div>
+    <nav class="mes-controle" aria-label="Navegação de mês do histórico">
+      <a class="mes-seta" href="{{ url_mes_anterior }}" aria-label="Mês anterior"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></a>
+      <a class="mes-seta" href="{{ url_mes_seguinte }}" aria-label="Próximo mês"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg></a>
+    </nav>
+  </div>
+
+  <p class="historico-nota">Cada dia mostra quantas tarefas foram concluídas.</p>
+
+  <div class="calendario-rotina">
+    <div class="calendario-cabecalho" aria-hidden="true">
+      <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+    </div>
+    {% for semana in semanas %}
+    <div class="calendario-semana">
+      {% for dia in semana %}
+      {% if dia %}
+      {% if dia.link %}
+      <a class="calendario-dia{% if dia.nivel is not None %} nivel-{{ dia.nivel }}{% endif %}{% if dia.selecionado %} selecionado{% endif %}{% if dia.hoje %} hoje{% endif %}" href="{{ dia.link }}" aria-label="{{ dia.rotulo }}"{% if dia.hoje %} aria-current="date"{% elif dia.selecionado %} aria-current="true"{% endif %}>
+        <span class="calendario-numero" aria-hidden="true">{{ dia.data.day }}</span>
+        <span class="calendario-fracao" aria-hidden="true">{{ dia.concluidas }}/{{ dia.total }}</span>
+      </a>
+      {% else %}
+      <span class="calendario-dia{% if dia.nivel is not None %} nivel-{{ dia.nivel }}{% endif %}{% if dia.futuro %} futuro{% else %} sem-tarefas{% endif %}{% if dia.hoje %} hoje{% endif %}">
+        <span class="calendario-numero">{{ dia.data.day }}</span>
+      </span>
+      {% endif %}
+      {% else %}
+      <span class="calendario-dia fora-do-mes" aria-hidden="true"></span>
+      {% endif %}
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <ul class="calendario-legenda" aria-label="Legenda do calendário">
+    <li><span class="legenda-cor nivel-0" aria-hidden="true"></span>Nenhuma</li>
+    <li><span class="legenda-cor nivel-1" aria-hidden="true"></span>Parcial</li>
+    <li><span class="legenda-cor nivel-2" aria-hidden="true"></span>Maioria</li>
+    <li><span class="legenda-cor nivel-3" aria-hidden="true"></span>Todas</li>
+    <li><span class="legenda-cor sem-tarefas" aria-hidden="true"></span>Sem tarefas</li>
+  </ul>
+</section>
+
+{% if detalhe %}
+<section class="lista-mes detalhe-dia" aria-labelledby="titulo-detalhe-dia">
+  <div class="historico-cabecalho">
+    <div>
+      <h2 class="subtitulo" id="titulo-detalhe-dia">Dia {{ detalhe.data|date:"d/m/Y" }}</h2>
+      {% if detalhe.total %}
+      <p class="rotina-resumo"><strong>{{ detalhe.concluidas }} de {{ detalhe.total }}</strong> {% if detalhe.total == 1 %}concluída{% else %}concluídas{% endif %}</p>
+      {% else %}
+      <p class="rotina-resumo">Nenhuma tarefa neste dia.</p>
+      {% endif %}
+    </div>
+    <a class="acao" href="{{ url_historico }}">Fechar detalhe</a>
+  </div>
+  {% if detalhe.itens %}
+  <ul class="movimentos lista-tarefas">
+    {% for item in detalhe.itens %}
+    <li class="movimento-compacto tarefa{% if item.concluida %} tarefa-concluida{% endif %}">
+      <span class="movimento-descricao">{{ item.tarefa.titulo }}</span>
+      <span class="estado {% if item.concluida %}estado-feita{% else %}estado-aberta{% endif %}">{% if item.concluida %}Concluída{% else %}Em aberto{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

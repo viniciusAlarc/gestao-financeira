@@ -1,0 +1,103 @@
+/* Mês da F3 (2026-11-28): um "+" para cadastrar, grupos por urgência e a
+   equação do mês no rodapé. Sem filete colorido, gradiente ou sombra (G19). */
+
+.mes-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.adicionar-menu {
+  position: relative;
+}
+
+.adicionar-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--verde);
+  border-radius: var(--raio-pequeno);
+  background: var(--verde);
+  color: var(--creme);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.adicionar-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.adicionar-menu > summary::marker {
+  content: "";
+}
+
+.adicionar-menu > summary:hover {
+  background: var(--verde-alto);
+}
+
+.adicionar-opcoes {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 14rem;
+  margin-top: 0.375rem;
+  padding: 0.375rem;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--superficie);
+}
+
+.adicionar-opcoes a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--raio-pequeno);
+  color: var(--texto-medio);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.adicionar-opcoes a:hover {
+  background: var(--superficie-suave);
+  color: var(--texto);
+}
+
+.grupo-previstos {
+  margin-top: 0.75rem;
+}
+
+.grupo-titulo {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--texto-suave);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.total-plano {
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+}
+
+.total-plano strong {
+  font-size: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  .mes-grade {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+}

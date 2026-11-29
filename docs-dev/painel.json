@@ -11,10 +11,88 @@
       { "nome": "Relatório por categoria", "estado": "feito" },
       { "nome": "Dois usuários e uso real", "estado": "andamento" },
       { "nome": "Integração Pluggy", "estado": "feito" },
-      { "nome": "Publicação (PythonAnywhere)", "estado": "feito" }
+      { "nome": "Publicação (PythonAnywhere)", "estado": "feito" },
+      { "nome": "Gasto fixo e gasto variável (separação)", "estado": "feito" },
+      { "nome": "Integração Efí Bank (substitui a Pluggy)", "estado": "andamento" },
+      { "nome": "Reestruturação de UX (F1 a F6)", "estado": "feito" }
     ]
   },
   "entregas": [
+    {
+      "data": "2026-11-29",
+      "o_que": "Rotina: dias da semana por tarefa e seção \"Outros dias\"",
+      "como": "Tarefa.dias_semana (migration 0011 aplicada no PC em 29/11, default 0123456), checkboxes de segunda a domingo no cadastro e na edição, lista de hoje só com as tarefas do dia e seção recolhida \"Outros dias\" com os dias e o Editar, calendário e detalhe contando só os dias da tarefa (dia fora fica sem-tarefas); 24 testes novos e os 78 da rotina verdes; a suíte inteira tem 5 falhas em test_importacao_efi (Efí em andamento, outra sessão); falta a 0011 no servidor (P2-31) e conferir no celular (P3-13)"
+    },
+    {
+      "data": "2026-11-29",
+      "o_que": "Corte do Efí preparado: data mínima de importação, certificado de produção e migration 0010 no PC",
+      "como": "EFI_DATA_CORTE lido pelo comando e pelo endpoint; importar_pix pula o que é anterior ao corte (9 testes); migration 0010 aplicada no banco do PC; .p12 e Client_Id/Client_Secret de produção no .env e no GitHub; workflow em EFI_AMBIENTE=producao; token de produção OK; ensaio no PC com 1 Pix real (dry-run 1, criado 1, segunda execução pulou 1) e saldo inicial 0,00; suíte em 462 OK; falta conferir o saldo de 121,33 na tela e fazer o corte no servidor (P2-30)"
+    },
+    {
+      "data": "2026-11-29",
+      "o_que": "Credencial de homologação do Efí validada: token, saldo e leitura de Pix funcionando",
+      "como": "certificado HML movido para ~/.config/efi e convertido para PEM (600); secrets EFI_CLIENT_ID, EFI_CLIENT_SECRET e EFI_CERT_P12_BASE64 no GitHub; .env com EFI_AMBIENTE=homologacao; POST /oauth/token respondeu, GET /v2/gn/saldo, /v2/pix e /v2/gn/pix/enviados responderam (0 na janela) e importar_efi --conta efi_bank --dry-run leu sem gravar; falta trocar EFI_CONTA para efi_bank no .env"
+    },
+    {
+      "data": "2026-11-29",
+      "o_que": "Correção do celular: Relatório fora da barra e FAB abaixo do \"Mais\"",
+      "como": "navegacao.css esconde .navegacao .nav-completo no corte de 719px (o Relatório fica só no Mais, com ícone) e o FAB desceu para z-index 5, abaixo da pilha do topo (10)/barra/menu; app.css e navegacao.css em ?v=2026-11-29a; 2 testes de regressão e suíte em 453 OK"
+    },
+    {
+      "data": "2026-11-29",
+      "o_que": "F6 da reestruturação de UX: verificação final por código e testes",
+      "como": "manage.py check sem issues; suíte em 451 OK; breakpoints 360/375/680/720/900/1024/1280 conferidos; PWA com theme #1e3a28 e fundo #f1eee6; foco de teclado incluído para summary (app.css e teste); o formulário de Lançamentos deixou de sumir entre 680 e 719px (corte em 679); DESIGN.md ganhou a seção 8; a conferência visual no celular fica com o dono (P3-13/P3-16)"
+    },
+    {
+      "data": "2026-11-29",
+      "o_que": "Integração Efí Bank, Fase 2: coletor no GitHub Actions e endpoint que recebe os Pix",
+      "como": "scripts/efi_coletor.py lê o Efí dia a dia (padrão 7 dias) e POSTa recebidos e enviados; POST /tarefas/importar-efi/ em financas/views.py com X-Import-Token, conta em EFI_CONTA e resumo {ok, criados, pulados, erros}; .github/workflows/importar-efi.yml a cada 30 min, com o PEM montado de EFI_CERT_P12_BASE64 e homologação até o corte; 22 testes novos (10 do endpoint, 12 do coletor) e suíte em 451 OK; o schedule só roda a partir da main (P2-30)"
+    },
+    {
+      "data": "2026-11-28",
+      "o_que": "F5 da reestruturação de UX: tela de Contas, menu Ajustes e Rotina com a lista primeiro",
+      "como": "templates/contas.html, editar_conta.html e _conta_form_campos.html + ContaForm; views contas/editar_conta/marcar_conta_padrao e rotas /contas/; avisos de Lançamentos e Mês sem admin; menu Ajustes no desktop e Contas no Mais do celular; Rotina com o formulário atrás de '+ Nova tarefa'; calendário da rotina com a escala mais viva (contraste AA); 7 testes novos (6 de Contas + 1 de navegação) e suíte em 429 OK; falta a F6 (verificação final)"
+    },
+    {
+      "data": "2026-11-28",
+      "o_que": "F4 da reestruturação de UX: novo Lançamentos com lista primeiro, formulário no \"+\" e ações na edição",
+      "como": "templates/lancamentos.html + templates/detalhe_movimento.html + financas/static/financas/lancamentos.css; ?novo=1 no celular e painel no desktop; Valor, Categoria e Data com a descrição em detalhes; a linha abre a edição/detalhe e o Desfazer mora lá; total \"Gasto realizado\" alinhado à home e ao Relatório (D-UX-5); 8 testes novos em financas/test_lancamentos.py e suíte em 422 OK (inclui 58 da Efí em paralelo); falta conferir no celular (P3-16/P3-17)"
+    },
+    {
+      "data": "2026-11-28",
+      "o_que": "F3 da reestruturação de UX: novo Mês com a ordem da equação, um único \"+ Adicionar\", grupos por urgência e cadastros em tela própria",
+      "como": "templates/previstos.html + templates/cadastros.html + financas/static/financas/mes.css; ?novo=fixo|variavel|entrada|avulso abre um formulário por vez; grupos Atrasadas/Esta semana/Mais tarde/Pagas; view cadastros e rota /previstos/cadastros/; 10 testes novos em financas/test_mes.py e financas/test_cadastros.py e suíte em 414 OK (inclui 58 da Efí em paralelo); falta conferir no celular (P3-16/P3-17)"
+    },
+    {
+      "data": "2026-11-28",
+      "o_que": "Integração Efí Bank, Fase 1: cliente da API Pix, importador, comando importar_efi e origem efi",
+      "como": "financas/efi_api.py (OAuth client_credentials com certificado mTLS, saldo, Pix recebidos e enviados), financas/importacao_efi.py (endToEndId como id_externo, devolução como despesa com rtrId, fuso de São Paulo), comando com --dry-run e --conferir-saldo consultando dia a dia; Movimento.Origem.EFI na migration 0010 escrita à mão; 58 testes novos em financas/test_importacao_efi.py e suíte em 404 OK na hora (F1/F2/F3 da UX entraram em paralelo); falta a credencial de homologação (P2-26), aplicar a 0010 (P2-29) e as Fases 2 a 5 (P2-27)"
+    },
+    {
+      "data": "2026-11-28",
+      "o_que": "F2 da reestruturação de UX: novo Início com saldo herói, livre no mês, falta pagar, gasto realizado e prévia por categoria",
+      "como": "templates/inicio.html + financas/static/financas/inicio.css com grid de duas colunas no desktop; contexto top_categorias, proximas_contas, qtd_aberta e tem_dados em financas/views.py; cartão Primeiros passos no estado vazio; 6 testes novos em financas/test_inicio.py e suíte em 404 OK (inclui 58 da Efí em paralelo); falta conferir no celular (P3-16/P3-17)"
+    },
+    {
+      "data": "2026-11-28",
+      "o_que": "F1 da reestruturação de UX: glossário, subtítulos, link do Relatório no Início e botão global \"+ Lançar\"",
+      "como": "templates/base.html + financas/static/financas/navegacao.css com o botão flutuante (48px, sem sombra) apontando para /lancamentos/#novo-lancamento; início com \"Falta pagar\" e \"Ver para onde foi\"; Mês e Relatório com subtítulos; mensagens sem \"previsto\"; 7 testes novos em financas/test_navegacao.py e suíte em 340 OK; falta conferir no celular (P3-16/P3-17)"
+    },
+    {
+      "data": "2026-11-27",
+      "o_que": "Rotina: calendário mensal com quatro níveis de cor e detalhe do dia",
+      "como": "calendario_do_mes e detalhe_do_dia em financas/rotina.py a partir de Tarefa.criada_em e ConclusaoTarefa (sem migration); ?mes= e ?dia= na view rotina, preservando ?perfil=; quatro níveis (nenhuma, parcial, maioria, todas) com contraste AA e a fração 3/4 na célula; 26 testes novos e suíte em 333 OK; falta conferir no celular (P3-13)"
+    },
+    {
+      "data": "2026-11-26",
+      "o_que": "Separação entre gasto fixo e gasto variável: planejado mensal por categoria, sem vencimento e sem check",
+      "como": "Destinacao + PlanoDestinacao (migration 0009 aplicada no PC em 27/11), aba Mês com os blocos de gastos fixos, gastos variáveis e entradas (listagem primeiro, cadastro recolhido), início com 'Planejado do mês' (entradas − gasto fixo − gasto variável = livre), ação desativar com previsto removido; conversão única dos 6 em 4 gastos variáveis por categoria em 27/11 e fluxo 'Virar destinação' removido a pedido do dono; nomenclatura gasto fixo/gasto variável; 18 testes de destinações + 1 de recebido, suíte em 307 OK; falta aplicar a 0009 no servidor (P2-28)"
+    },
+    {
+      "data": "2026-11-26",
+      "o_que": "Plano da troca da Pluggy pela API do Efí Bank, na branch refatoracao/integracao-efi-bank",
+      "como": "docs-dev/a-codar/04-integracao-efi-bank.md; a Efí exige mTLS em toda chamada e o PythonAnywhere não faz certificado de cliente, então o desenho pede coletor fora do servidor (GitHub Actions ou VPS); decisões do dono abertas (P2-24 a P2-26)"
+    },
     {
       "data": "2026-11-24",
       "o_que": "Rotina diária: tarefas por pessoa, check que reinicia todo dia e leitura da rotina do outro perfil, com seis abas",

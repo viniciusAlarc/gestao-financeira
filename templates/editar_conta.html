@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block titulo %}Editar conta{% endblock %}
+
+{% block conteudo %}
+<h1 class="titulo-pagina">Editar conta</h1>
+
+<form method="post" class="formulario-rapido">
+  {% csrf_token %}
+  {% include "_conta_form_campos.html" %}
+  <button type="submit" class="botao-primario">Salvar</button>
+</form>
+
+<p class="voltar"><a href="{% url 'financas:contas' %}">Voltar para contas</a></p>
+{% endblock %}

@@ -280,12 +280,11 @@ class PrevistoAvulsoTests(BaseGastosFixos):
 
 
 class TotalDosFixosTests(BaseGastosFixos):
-    """O total mensal dos fixos ativos fica no botão que abre a lista (2026-11-08).
+    """O total do mês e o total dos cadastros ativos (2026-11-08; revisto na F3).
 
-    Pedido do dono: ele quer ver em algum lugar quanto os gastos fixos somam
-    por mês. O total sai do cadastro, não dos previstos do mês: inativo não
-    entra, porque não gera cobrança. Com a lista recolhida, o número continua
-    à vista no resumo.
+    O contexto `total_fixos` continua saindo do cadastro (inativo não entra);
+    desde a F3 a tela mostra o total do mês (`compromissos_planejados_mes`),
+    porque é ele que fecha a conta do livre.
     """
 
     def test_total_soma_so_os_ativos(self):
@@ -295,7 +294,11 @@ class TotalDosFixosTests(BaseGastosFixos):
         resposta = self.client.get(self.url)
 
         self.assertEqual(resposta.context["total_fixos"], Decimal("1800.00"))
-        self.assertContains(resposta, "R$ 1.800,00 por mês")
+        self.assertEqual(
+            resposta.context["compromissos_planejados_mes"],
+            Decimal("1800.00"),
+        )
+        self.assertContains(resposta, "R$ 1.800,00 no mês")
         self.assertNotContains(resposta, "R$ 2.050,00")
 
     def test_sem_gasto_fixo_o_resumo_nao_mostra_valor(self):
@@ -304,20 +307,24 @@ class TotalDosFixosTests(BaseGastosFixos):
         self.assertEqual(resposta.context["total_fixos"], Decimal("0.00"))
         self.assertNotContains(resposta, "por mês")
 
-    def test_bloco_de_fixos_vem_recolhido(self):
+    def test_gerenciar_cadastros_fica_em_tela_propria(self):
+        """A listagem do mês fica à vista; o gerenciamento ganhou tela própria."""
         self.criar_fixo()
 
         resposta = self.client.get(self.url)
 
-        self.assertNotContains(resposta, 'bloco-recolhivel" open')
+        self.assertContains(
+            resposta, f'href="{reverse("financas:cadastros")}"'
+        )
+        self.assertNotContains(resposta, "Gastos fixos cadastrados")
 
-    def test_erro_no_cadastro_abre_o_bloco(self):
+    def test_erro_no_cadastro_abre_o_formulario(self):
         """Sem isso, o erro do formulário ficaria escondido atrás do botão."""
         resposta = self.client.post(
             self.url, self.dados_fixo(**{"fixo-valor": "abc"})
         )
 
-        self.assertContains(resposta, 'bloco-recolhivel" open')
+        self.assertContains(resposta, 'form-novo" open')
 
     def test_pagar_o_previsto_nao_muda_o_total(self):
         fixo = self.criar_fixo()

@@ -1,9 +1,10 @@
 # Design do gestao-financeira
 
-> **Estado: direção A escolhida pelo dono em 2026-11-25 e implementada no app.** A direção B
-> fica como registro da alternativa. A auditoria foi feita em 25/11/2026 sobre `templates/`,
-> `financas/static/financas/app.css` e o `manifest.webmanifest`, já com a rotina diária e a barra
-> de seis abas.
+> **Estado: direção C, "Verde profundo", escolhida pelo dono em 2026-11-26 e aplicada no app.**
+> Ela herda a paleta da direção A (escolhida em 2026-11-25) e muda escala, tipografia e a faixa
+> verde do saldo. A e B ficam como registro das etapas anteriores. A auditoria original foi feita
+> em 25/11/2026 sobre `templates/`, `financas/static/financas/app.css` e o
+> `manifest.webmanifest`, já com a rotina diária e a barra de seis abas.
 
 ## 1. O problema (auditoria curta)
 
@@ -58,8 +59,28 @@ foi aplicada.
   sistema); legibilidade no sol; conferir contraste dos estados.
 - **Amostra:** `docs-dev/design/amostras/direcao-b.html`
 
-Uma terceira direção (alto contraste, monocromática) fica para depois da escolha, se o dono quiser
-um contraste ainda maior. Duas opções fortes bastam para a decisão.
+### C — Verde profundo · **proposta em 2026-11-26, sem decisão**
+
+- **Origem:** o dono enviou o print de um template de Squarespace ("Kinsley Prep") como referência.
+  O CSS de campo do template confirmou a paleta (`--lightAccent-hsl: 27,26%,93%` ≈ `#F2EDE9` de fundo
+  e `--black-hsl: 124,25%,11%` ≈ `#152316` de texto), ou seja, **a mesma família de cor da direção
+  A**. O que muda é a escala: serifa de alto contraste em títulos e números, faixa verde profunda no
+  topo, cartões de linha fina com muito ar e etiqueta pequena em caixa alta.
+- **Paleta:** verde profundo `#1E3A28` · papel `#F1EEE6` · papel alto `#F8F6F0` · creme `#EFE9DA`
+  · tinta `#16241B` · positivo `#2C6A4A` · negativo `#A03A28` · atenção `#8A5A12` · linha `#D9D3C4`.
+- **Tipografia proposta:** serifa nos títulos e em **todos os números** (Fraunces quando entrar o
+  P4-9; a amostra usa Georgia/Palatino); texto pequeno e rótulo na sans do sistema, em caixa alta com
+  espaçamento de letra.
+- **Ideias que ela traz:** o saldo vira uma faixa verde de topo (único bloco escuro, maior número do
+  app); o fixo do mês ganha ícones geométricos de traço em cartões com muito vazio; gasto e previsto
+  se separam por linha, não por caixa.
+- **Onde exige cuidado:** a fonte serifada de alto contraste é o que faz o desenho funcionar, então o
+  self-host da Fraunces deixa de ser pendência cosmética e passa a ser parte da direção; o verde
+  profundo em tela não pode engolir o contraste dos estados (pago, atrasado, vence hoje).
+- **Amostra:** `docs-dev/design/amostras/direcao-c.html` (estática, sem rede).
+- **Estado:** **escolhida e aplicada em 2026-11-26.** O `app.css` foi reescrito com os tokens
+  abaixo e as telas ganharam a faixa verde, os cartões com ícone de traço e a serifa nos números.
+  A textura de bolhas do modelo ficou de fora: é imagem, não CSS.
 
 ## 3. Princípios de componente
 
@@ -77,6 +98,14 @@ um contraste ainda maior. Duas opções fortes bastam para a decisão.
    um único botão primário.
 7. **Números tabulares** em valores, datas e percentuais; descrição com quebra (`overflow-wrap`).
 8. **Tokens no `:root`**; claro e escuro por token, sem cor solta no componente.
+9. **Calendário da rotina** com quatro níveis (nenhuma, parcial, maioria, todas); dia sem tarefas
+   ou futuro fica neutro. A cor preenche a célula inteira, com o número e a fração "3/4" dentro: a
+   fração repete o dado para o dia não depender só de cor. Hoje tem contorno de 2px e o dia
+   selecionado tem anel externo, nunca filete em aresta. Fundo, borda e texto vivem nos tokens
+   `--rotina-*`; a escala ficou mais viva em 2026-11-28 e o contraste AA foi conferido
+   (7,26 / 7,51 / 8,24 / 4,92). Desde 2026-11-29 a tarefa escolhe os dias da semana em chips de
+   contorno inteiro (44px, checkbox nativo e o marcado tingido); dia fora da tarefa não entra no
+   total e aparece como "sem tarefas", não como dia zerado.
 
 ## 4. Anti-patterns (G19)
 
@@ -97,17 +126,19 @@ Vale para a rodada 2 e para qualquer peça nova:
 ## 5. O que a amostra não é
 
 - Não é o app: HTML estático, dados inventados, sem JavaScript, sem rede e sem fonte baixada.
-- A direção A foi escolhida; a B fica como registro da alternativa.
+- A direção C foi escolhida em 26/11 e aplicada no app; A e B ficam como registro.
 - Não altera `templates/`, `financas/` nem o PWA.
 
 ## 6. Próximo passo
 
-1. A escolha (A) está registrada com data no `PROGRESS.md` e a direção foi implementada no app em
-   2026-11-25: tokens, navegação de cinco abas + "Mais", início, lançamentos, previstos,
-   relatório e tema do PWA.
-2. Falta a fonte Fraunces self-hosted (SIL OFL 1.1): o app usa a serifa do sistema, como a
-   amostra. Fica como P4-9.
-3. Falta a conferência no celular e a 360/375px (P3-16).
+1. A escolha (C) está registrada com data no `PROGRESS.md` e a direção foi aplicada no app em
+   2026-11-26: tokens, faixa verde do saldo, cartões de linha fina com ícone de traço, serifa nos
+   números, listas e estados, tema do PWA.
+2. Falta a fonte Fraunces self-hosted (SIL OFL 1.1): na C a serifa é a espinha do desenho e o app
+   segue com a serifa do sistema. Fica como P4-9.
+3. Falta a textura de bolhas da faixa verde, que no modelo é imagem, não CSS. Fica para quando
+   houver um asset leve.
+4. Falta a conferência no celular e a 360/375px (P3-16).
 
 ## 7. Como abrir as amostras
 
@@ -118,3 +149,30 @@ Os arquivos abrem offline no navegador. Na vila, o link é:
 
 Abaixo de 860px aparece a barra inferior; a partir de 860px, a navegação do topo. Abrir a 360px e
 a 1280px para conferir a leitura e a ausência de rolagem horizontal.
+
+## 8. Componentes da reestruturação de UX (F1 a F6, 2026-11-28/29)
+
+As telas novas seguem a direção C e os anti-patterns da seção 4. Onde cada peça mora:
+
+- **Botão global "+ Lançar"** (`navegacao.css`): 48px, fundo `--verde`, raio pequeno, sem sombra;
+  flutua acima da barra no celular e no canto no desktop; `z-index: 5`, abaixo da pilha do topo
+  (10), para o "Mais" aberto cobrir o botão; aponta para `?novo=1#novo`.
+- **Início** (`inicio.css`): saldo herói, "Livre no mês" com a conta por extenso, "Falta pagar" e
+  "Gasto realizado" em linhas clicáveis, prévia de cinco categorias (três no celular) e "Primeiros
+  passos" no estado vazio; duas colunas a partir de 900px.
+- **Mês** (`mes.css`): ordem entradas → gastos fixos → gastos variáveis → livre; um único
+  "+ Adicionar" (`?novo=`); grupos Atrasadas/Esta semana/Mais tarde/Pagas; cadastros em
+  `/previstos/cadastros/`; duas colunas a partir de 1024px.
+- **Lançamentos** (`lancamentos.css`): lista primeiro; formulário em painel no desktop e `?novo=1`
+  no celular, com Valor, Categoria e Data e a descrição em detalhes; a linha é um link para a
+  edição/detalhe, onde mora o Desfazer.
+- **Ajustes** (`navegacao.css`): menu no topo do desktop (Categorias, Contas, Sair) e Contas no
+  "Mais" do celular; no celular o Relatório do topo fica escondido e mora no "Mais", com ícone,
+  junto de Categorias, Contas e Sair. A tela de Contas usa o formulário padrão.
+- **Rotina**: lista primeiro e "Nova tarefa" atrás do "+"; o calendário usa a escala da seção 3,
+  item 9.
+- **Breakpoints:** 360/375 (uma coluna, barra inferior), 680 (Lançamentos em duas colunas), 720
+  (topo), 900 (Início em duas colunas), 1024 (Mês em duas colunas) e 1280. O `body` tem
+  `overflow-x: clip`.
+- **Foco de teclado:** `a`, `button`, `input`, `select`, `summary` e `textarea` têm o anel de 2px
+  (`app.css`); o `<summary>` entrou na F6.

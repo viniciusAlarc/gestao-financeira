@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load financas_extra %}
+
+{% block titulo %}Contas{% endblock %}
+
+{% block conteudo %}
+<header class="pagina-cabecalho">
+  <div>
+    <h1 class="olho">Contas</h1>
+    <p class="mes-atual">Onde o dinheiro está</p>
+    <p class="nota">O saldo de hoje é calculado: saldo inicial + receitas − despesas.</p>
+  </div>
+</header>
+
+<details class="form-novo"{% if form.errors %} open{% endif %}>
+  <summary class="acao">+ Nova conta</summary>
+  <form method="post" class="formulario-rapido">
+    {% csrf_token %}
+    {% include "_conta_form_campos.html" %}
+    <button type="submit" class="botao-primario">Adicionar conta</button>
+  </form>
+</details>
+
+<section class="lista-mes">
+  <ul class="movimentos">
+    {% for conta in contas %}
+    <li class="movimento">
+      <div class="movimento-conteudo">
+        <div class="movimento-linha">
+          <span class="movimento-descricao">{{ conta.nome }}{% if conta.padrao %} · padrão{% endif %}{% if not conta.ativa %} · inativa{% endif %}</span>
+          <span class="movimento-valor">{{ conta.saldo|dinheiro }}</span>
+        </div>
+        <p class="movimento-meta">{{ conta.get_tipo_display }} · saldo inicial {{ conta.saldo_inicial|dinheiro }}</p>
+        <div class="movimento-acoes">
+          <a class="acao" href="{% url 'financas:editar_conta' conta.pk %}">Editar</a>
+          {% if conta.ativa and not conta.padrao %}
+          <form method="post" action="{% url 'financas:marcar_conta_padrao' conta.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="acao">Tornar padrão</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </li>
+    {% empty %}
+    <li class="movimento"><span class="vazio">Nenhuma conta cadastrada.</span></li>
+    {% endfor %}
+  </ul>
+</section>
+
+<p class="voltar"><a href="{% url 'financas:inicio' %}">Voltar para o início</a></p>
+{% endblock %}

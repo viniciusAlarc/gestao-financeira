@@ -1,0 +1,173 @@
+/* Início da F2 (2026-11-28): um herói, um número de decisão, duas linhas de
+   apoio e a prévia de "para onde foi". Sem filete colorido em aresta, sem
+   gradiente, sem sombra pesada e sem pílula grande (G19). */
+
+.primeiros-passos {
+  margin-bottom: 1.5rem;
+}
+
+.lista-passos {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--texto-medio);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.inicio-grade {
+  display: grid;
+  gap: 2rem;
+  margin-top: 1.5rem;
+}
+
+.inicio-principal {
+  min-width: 0;
+}
+
+.resumo-linhas {
+  margin: 1.5rem 0;
+  border-top: 1px solid var(--borda);
+}
+
+.resumo-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-height: 44px;
+  margin: 0 -0.5rem;
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--borda-suave);
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.resumo-linha:hover {
+  background: var(--superficie-suave);
+}
+
+.resumo-linha-texto {
+  min-width: 0;
+}
+
+.resumo-linha-rotulo {
+  display: block;
+  color: var(--texto-suave);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.resumo-linha-meta {
+  display: block;
+  overflow: hidden;
+  color: var(--texto-suave);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resumo-linha-valor {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.resumo-linha-seta {
+  color: var(--texto-suave);
+}
+
+.categoria-preview,
+.contas-preview {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.categoria-preview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--borda-suave);
+}
+
+.categoria-preview li:last-child,
+.contas-preview li:last-child {
+  border-bottom: 0;
+}
+
+.categoria-preview-nome,
+.conta-preview-nome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.categoria-preview-valor,
+.conta-preview-valor {
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.categoria-preview-barra {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: var(--raio);
+  background: var(--superficie-suave);
+  overflow: hidden;
+}
+
+.categoria-preview-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--raio);
+  background: var(--acento);
+}
+
+.contas-preview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.125rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--borda-suave);
+}
+
+.conta-preview-data {
+  grid-column: 1;
+  color: var(--texto-suave);
+  font-size: 0.75rem;
+}
+
+.conta-preview-valor {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+@media (min-width: 900px) {
+  .inicio-grade {
+    grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr);
+    gap: 2.5rem;
+  }
+}
+
+/* No celular a linha "Falta pagar" já mostra a próxima conta; a lista
+   completa fica na tela Mês. */
+@media (max-width: 899px) {
+  .inicio-lado {
+    display: none;
+  }
+}
+
+/* No celular a prévia mostra três categorias; no desktop, as cinco. */
+@media (max-width: 719px) {
+  .categoria-preview li:nth-child(n + 4) {
+    display: none;
+  }
+}

@@ -21,6 +21,7 @@ urlpatterns = [
         name="desfazer_movimento",
     ),
     path("previstos/", views.previstos, name="previstos"),
+    path("previstos/cadastros/", views.cadastros, name="cadastros"),
     path(
         "previstos/fixos/<int:pk>/editar/",
         views.editar_gasto_fixo,
@@ -30,6 +31,21 @@ urlpatterns = [
         "previstos/entradas/<int:pk>/editar/",
         views.editar_entrada_fixa,
         name="editar_entrada_fixa",
+    ),
+    path(
+        "previstos/fixos/<int:pk>/desativar/",
+        views.desativar_gasto_fixo,
+        name="desativar_gasto_fixo",
+    ),
+    path(
+        "previstos/destinacoes/<int:pk>/editar/",
+        views.editar_destinacao,
+        name="editar_destinacao",
+    ),
+    path(
+        "previstos/destinacoes/<int:pk>/mes/",
+        views.alternar_destinacao_do_mes,
+        name="alternar_destinacao_do_mes",
     ),
     path("relatorio/", views.relatorio, name="relatorio"),
     path("rotina/", views.rotina, name="rotina"),
@@ -57,6 +73,18 @@ urlpatterns = [
         "tarefas/importar-pluggy/",
         views.importar_pluggy_tarefa,
         name="importar_pluggy_tarefa",
+    ),
+    path(
+        "tarefas/importar-efi/",
+        views.importar_efi_tarefa,
+        name="importar_efi_tarefa",
+    ),
+    path("contas/", views.contas, name="contas"),
+    path("contas/<int:pk>/editar/", views.editar_conta, name="editar_conta"),
+    path(
+        "contas/<int:pk>/padrao/",
+        views.marcar_conta_padrao,
+        name="marcar_conta_padrao",
     ),
     path("categorias/", views.categorias, name="categorias"),
     path(

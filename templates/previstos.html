@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% load financas_extra %}
 
-{% block titulo %}Gastos previstos{% endblock %}
+{% block titulo %}Mês{% endblock %}
 
 {% block conteudo %}
 <header class="pagina-cabecalho">
   <div>
-    <h1 class="olho">Gastos previstos</h1>
+    <h1 class="olho">Mês</h1>
     <p class="mes-atual">{{ mes_atual|date:"F"|capfirst }} de {{ mes_atual|date:"Y" }}</p>
+    <p class="nota">Plano do mês: entradas, gastos fixos e gastos variáveis.</p>
   </div>
   <nav class="mes-controle" aria-label="Navegação de mês">
     <a class="mes-seta" href="?mes={{ mes_anterior|date:'Y-m' }}" aria-label="Mês anterior"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></a>
@@ -16,18 +17,29 @@
 </header>
 
 {% if not conta_padrao %}
-  <p class="aviso">Nenhuma conta está marcada como padrão e ativa. Marque uma no <a href="{% url 'admin:financas_conta_changelist' %}">admin</a> para poder adicionar previsto.</p>
+  <p class="aviso">Nenhuma conta está marcada como padrão e ativa. Cadastre ou marque uma em <a href="{% url 'financas:contas' %}">Contas</a> para poder adicionar gasto fixo.</p>
 {% elif not tem_categoria_despesa_ativa %}
   <p class="aviso">Nenhuma categoria de despesa ativa. Cadastre uma em <a href="{% url 'financas:categorias' %}">Categorias</a>.</p>
 {% endif %}
 
-<details class="lista-mes bloco-recolhivel"{% if form_entrada.errors %} open{% endif %}>
-  <summary>
-    <span>Entradas fixas</span>
-    {% if entradas_fixas %}<span class="resumo-detalhes">{{ total_entradas|dinheiro }} por mês</span>{% endif %}
-  </summary>
+<div class="mes-acoes">
+  {% if form_entrada or form_fixo or form_destinacao or form %}
+  <details class="adicionar-menu">
+    <summary>+ Adicionar</summary>
+    <div class="adicionar-opcoes">
+      {% if form_entrada %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=entrada#novo">Entrada</a>{% endif %}
+      {% if form_fixo %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=fixo#novo">Gasto fixo</a>{% endif %}
+      {% if form_destinacao %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=variavel#novo">Gasto variável</a>{% endif %}
+      {% if form %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=avulso#novo">Gasto fixo avulso</a>{% endif %}
+    </div>
+  </details>
+  {% endif %}
+  <a class="acao" href="{% url 'financas:cadastros' %}">Gerenciar cadastros</a>
+</div>
 
-  {% if form_entrada %}
+{% if form_aberto == "entrada" and form_entrada %}
+<details class="form-novo" open id="novo">
+  <summary class="acao">Adicionar entrada</summary>
   <form method="post" class="formulario-rapido">
     {% csrf_token %}
     {% if form_entrada.non_field_errors %}<p class="erro" role="alert">{{ form_entrada.non_field_errors|join:" " }}</p>{% endif %}
@@ -49,42 +61,12 @@
       <span>{{ form_entrada.ativo.label }}</span>
     </label>
     {% if form_entrada.ativo.errors %}<p class="erro" id="{{ form_entrada.ativo.auto_id }}_error" role="alert">{{ form_entrada.ativo.errors|join:" " }}</p>{% endif %}
-    <button type="submit" class="botao-primario">Adicionar entrada fixa</button>
+    <button type="submit" class="botao-primario">Adicionar entrada</button>
   </form>
-  {% elif not tem_categoria_receita_ativa and conta_padrao %}
-    <p class="aviso">Nenhuma categoria de receita ativa. Cadastre uma em <a href="{% url 'financas:categorias' %}">Categorias</a>.</p>
-  {% endif %}
-
-  {% for entrada in entradas_fixas %}
-    <div class="dia">
-      <p class="dia-cabecalho">Todo dia {{ entrada.dia_recebimento }} · {{ entrada.categoria.nome }}{% if not entrada.ativo %} · inativa{% endif %}</p>
-      <ul class="movimentos">
-        <li class="movimento">
-          <div class="movimento-conteudo">
-            <div class="movimento-linha">
-              <span class="movimento-descricao">{{ entrada.descricao }}</span>
-              <span class="movimento-valor">{{ entrada.valor|dinheiro }}</span>
-            </div>
-            <div class="movimento-acoes">
-              <a class="acao" href="{% url 'financas:editar_entrada_fixa' entrada.pk %}">Editar</a>
-            </div>
-          </div>
-        </li>
-      </ul>
-    </div>
-  {% empty %}
-    <p class="vazio">Nenhuma entrada fixa cadastrada.</p>
-  {% endfor %}
-
 </details>
-
-<details class="lista-mes bloco-recolhivel"{% if form_fixo.errors %} open{% endif %}>
-  <summary>
-    <span>Gastos fixos</span>
-    {% if gastos_fixos %}<span class="resumo-detalhes">{{ total_fixos|dinheiro }} por mês</span>{% endif %}
-  </summary>
-
-  {% if form_fixo %}
+{% elif form_aberto == "fixo" and form_fixo %}
+<details class="form-novo" open id="novo">
+  <summary class="acao">Adicionar gasto fixo</summary>
   <form method="post" class="formulario-rapido">
     {% csrf_token %}
     {% if form_fixo.non_field_errors %}<p class="erro" role="alert">{{ form_fixo.non_field_errors|join:" " }}</p>{% endif %}
@@ -108,72 +90,31 @@
     {% if form_fixo.ativo.errors %}<p class="erro" id="{{ form_fixo.ativo.auto_id }}_error" role="alert">{{ form_fixo.ativo.errors|join:" " }}</p>{% endif %}
     <button type="submit" class="botao-primario">Adicionar gasto fixo</button>
   </form>
-  {% endif %}
-
-  {% for gasto in gastos_fixos %}
-    <div class="dia">
-      <p class="dia-cabecalho">Todo dia {{ gasto.dia_vencimento }} · {{ gasto.categoria.nome }}{% if not gasto.ativo %} · inativo{% endif %}</p>
-      <ul class="movimentos">
-        <li class="movimento">
-          <div class="movimento-conteudo">
-            <div class="movimento-linha">
-              <span class="movimento-descricao">{{ gasto.descricao }}</span>
-              <span class="movimento-valor">{{ gasto.valor|dinheiro }}</span>
-            </div>
-            <div class="movimento-acoes">
-              <a class="acao" href="{% url 'financas:editar_gasto_fixo' gasto.pk %}">Editar</a>
-            </div>
-          </div>
-        </li>
-      </ul>
-    </div>
-  {% empty %}
-    <p class="vazio">Nenhum gasto fixo cadastrado.</p>
-  {% endfor %}
-
 </details>
-
-<section class="lista-mes">
-  <h2 class="subtitulo">Previstos do mês</h2>
-  {% if previstos %}
-  <ul class="previstos">
-    {% for previsto in previstos %}
-    <li class="previsto{% if previsto.status == 'ignorado' %} pago{% endif %}{% if previsto.tipo == 'receita' %} entrada{% endif %}">
-      <form method="post" action="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" class="previsto-check">
-        {% csrf_token %}
-        <input type="checkbox" id="pago-{{ previsto.pk }}" onchange="this.form.submit()"{% if previsto.status == 'ignorado' %} checked{% endif %} aria-label="{% if previsto.status == 'ignorado' %}Desmarcar pago: {{ previsto.descricao }}{% else %}Marcar como pago: {{ previsto.descricao }}{% endif %}">
-        <label for="pago-{{ previsto.pk }}" class="previsto-rotulo">
-          <span class="previsto-texto">
-            <span class="previsto-titulo">{{ previsto.descricao }}</span>
-            <span class="previsto-meta">
-              <span>{{ previsto.categoria.nome }}</span>
-              <span class="separador" aria-hidden="true">·</span>
-              <span>vence {{ previsto.vencimento|date:"d/m" }}</span>
-              {% if previsto.status == 'ignorado' %}<span class="estado estado-pago">Pago</span>
-              {% elif previsto.vencimento < hoje %}<span class="estado estado-atraso">Atrasado</span>
-              {% elif previsto.vencimento == hoje %}<span class="estado estado-hoje">Vence hoje</span>{% endif %}
-            </span>
-          </span>
-          <span class="previsto-valor">{% if previsto.tipo == 'receita' %}+{% endif %}{{ previsto.valor|dinheiro }}</span>
-        </label>
-        <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Pago{% endif %}</button></noscript>
-      </form>
-    </li>
-    {% endfor %}
-  </ul>
-  <div class="total-previstos">
-    <p class="rotulo">Falta pagar{% if qtd_aberta %} <span class="contas">· {{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}</span>{% endif %}</p>
-    <strong>{{ total_aberto|dinheiro }}</strong>
-  </div>
-  <p class="rodape-tela">{{ qtd_paga }} pago{{ qtd_paga|pluralize }} em {{ mes_atual|date:"F" }}. Lista ordenada pelo vencimento.</p>
-  {% else %}
-    <p class="vazio">Nenhum gasto previsto neste mês.</p>
-  {% endif %}
-</section>
-
-{% if form %}
-<details class="previsto-avulso">
-  <summary>Previsto avulso</summary>
+{% elif form_aberto == "variavel" and form_destinacao %}
+<details class="form-novo" open id="novo">
+  <summary class="acao">Adicionar gasto variável</summary>
+  <form method="post" class="formulario-rapido">
+    {% csrf_token %}
+    {% if form_destinacao.non_field_errors %}<p class="erro" role="alert">{{ form_destinacao.non_field_errors|join:" " }}</p>{% endif %}
+    <label for="{{ form_destinacao.categoria.id_for_label }}">{{ form_destinacao.categoria.label }}</label>
+    {{ form_destinacao.categoria }}
+    {% if form_destinacao.categoria.errors %}<p class="erro" id="{{ form_destinacao.categoria.auto_id }}_error" role="alert">{{ form_destinacao.categoria.errors|join:" " }}</p>{% endif %}
+    <label for="{{ form_destinacao.valor.id_for_label }}">{{ form_destinacao.valor.label }}</label>
+    {{ form_destinacao.valor }}
+    {% if form_destinacao.valor.help_text %}<p class="ajuda">{{ form_destinacao.valor.help_text }}</p>{% endif %}
+    {% if form_destinacao.valor.errors %}<p class="erro" id="{{ form_destinacao.valor.auto_id }}_error" role="alert">{{ form_destinacao.valor.errors|join:" " }}</p>{% endif %}
+    <label class="campo-checkbox" for="{{ form_destinacao.ativa.id_for_label }}">
+      {{ form_destinacao.ativa }}
+      <span>{{ form_destinacao.ativa.label }}</span>
+    </label>
+    {% if form_destinacao.ativa.errors %}<p class="erro" id="{{ form_destinacao.ativa.auto_id }}_error" role="alert">{{ form_destinacao.ativa.errors|join:" " }}</p>{% endif %}
+    <button type="submit" class="botao-primario">Adicionar gasto variável</button>
+  </form>
+</details>
+{% elif form_aberto == "avulso" and form %}
+<details class="form-novo" open id="novo">
+  <summary class="acao">Adicionar gasto fixo avulso</summary>
   <p class="ajuda">Para um evento único; o normal é lançar direto em Lançamentos.</p>
   <form method="post" class="formulario-rapido">
     {% csrf_token %}
@@ -190,8 +131,171 @@
     <label for="{{ form.categoria.id_for_label }}">{{ form.categoria.label }}</label>
     {{ form.categoria }}
     {% if form.categoria.errors %}<p class="erro" id="{{ form.categoria.auto_id }}_error" role="alert">{{ form.categoria.errors|join:" " }}</p>{% endif %}
-    <button type="submit" class="botao-primario">Adicionar previsto</button>
+    <button type="submit" class="botao-primario">Adicionar gasto fixo avulso</button>
   </form>
 </details>
 {% endif %}
+
+<section class="bloco secao-mes secao-entradas" aria-label="Entradas do mês">
+  <div class="secao-cabecalho">
+    <div>
+      <h2 class="secao-titulo">Entradas</h2>
+      <p class="secao-nota">Salário e outras entradas do mês.</p>
+    </div>
+    {% if entradas_planejadas_mes %}<p class="secao-total">{{ entradas_planejadas_mes|dinheiro }} no mês</p>{% endif %}
+  </div>
+
+  {% if previstos_receita %}
+  <ul class="previstos">
+    {% for previsto in previstos_receita %}
+    <li class="previsto entrada{% if previsto.status == 'ignorado' %} pago{% endif %}">
+      <form method="post" action="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" class="previsto-check">
+        {% csrf_token %}
+        <input type="checkbox" id="recebido-{{ previsto.pk }}" onchange="this.form.submit()"{% if previsto.status == 'ignorado' %} checked{% endif %} aria-label="{% if previsto.status == 'ignorado' %}Desmarcar recebido: {{ previsto.descricao }}{% else %}Marcar como recebido: {{ previsto.descricao }}{% endif %}">
+        <label for="recebido-{{ previsto.pk }}" class="previsto-rotulo">
+          <span class="previsto-texto">
+            <span class="previsto-titulo">{{ previsto.descricao }}</span>
+            <span class="previsto-meta">
+              <span>{{ previsto.categoria.nome }}</span>
+              <span class="separador" aria-hidden="true">·</span>
+              <span>vence {{ previsto.vencimento|date:"d/m" }}</span>
+              {% if previsto.status == 'ignorado' %}<span class="estado estado-pago">Recebido</span>
+              {% elif previsto.vencimento < hoje %}<span class="estado estado-atraso">Atrasado</span>
+              {% elif previsto.vencimento == hoje %}<span class="estado estado-hoje">Vence hoje</span>{% endif %}
+            </span>
+          </span>
+          <span class="previsto-valor">+{{ previsto.valor|dinheiro }}</span>
+        </label>
+        <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Recebido{% endif %}</button></noscript>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if total_a_receber %}
+  <div class="total-previstos">
+    <p class="rotulo">A receber{% if qtd_a_receber %} <span class="contas">· {{ qtd_a_receber }} entrada{{ qtd_a_receber|pluralize }}</span>{% endif %}</p>
+    <strong>{{ total_a_receber|dinheiro }}</strong>
+  </div>
+  {% endif %}
+  {% else %}
+    <p class="vazio">Nenhuma entrada neste mês.</p>
+  {% endif %}
+
+  {% if not tem_categoria_receita_ativa and conta_padrao %}
+    <p class="aviso">Nenhuma categoria de receita ativa. Cadastre uma em <a href="{% url 'financas:categorias' %}">Categorias</a>.</p>
+  {% endif %}
+</section>
+
+<div class="mes-grade">
+  <section class="bloco secao-mes" aria-label="Gastos fixos do mês">
+    <div class="secao-cabecalho">
+      <div>
+        <h2 class="secao-titulo">Gastos fixos</h2>
+        <p class="secao-nota">Contas com vencimento e check (compromissos).</p>
+      </div>
+      {% if compromissos_planejados_mes %}<p class="secao-total">{{ compromissos_planejados_mes|dinheiro }} no mês</p>{% endif %}
+    </div>
+
+    {% if previstos_despesa %}
+      {% for grupo in grupos_despesa %}
+        {% if grupo.itens %}
+        <section class="grupo-previstos" aria-label="{{ grupo.titulo }}">
+          <h3 class="grupo-titulo">{{ grupo.titulo }}</h3>
+          <ul class="previstos">
+            {% for previsto in grupo.itens %}
+            <li class="previsto{% if previsto.status == 'ignorado' %} pago{% endif %}">
+              <form method="post" action="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" class="previsto-check">
+                {% csrf_token %}
+                <input type="checkbox" id="pago-{{ previsto.pk }}" onchange="this.form.submit()"{% if previsto.status == 'ignorado' %} checked{% endif %} aria-label="{% if previsto.status == 'ignorado' %}Desmarcar pago: {{ previsto.descricao }}{% else %}Marcar como pago: {{ previsto.descricao }}{% endif %}">
+                <label for="pago-{{ previsto.pk }}" class="previsto-rotulo">
+                  <span class="previsto-texto">
+                    <span class="previsto-titulo">{{ previsto.descricao }}</span>
+                    <span class="previsto-meta">
+                      <span>{{ previsto.categoria.nome }}</span>
+                      <span class="separador" aria-hidden="true">·</span>
+                      <span>vence {{ previsto.vencimento|date:"d/m" }}</span>
+                      {% if previsto.status == 'ignorado' %}<span class="estado estado-pago">Pago</span>
+                      {% elif previsto.vencimento < hoje %}<span class="estado estado-atraso">Atrasado</span>
+                      {% elif previsto.vencimento == hoje %}<span class="estado estado-hoje">Vence hoje</span>{% endif %}
+                    </span>
+                  </span>
+                  <span class="previsto-valor">{{ previsto.valor|dinheiro }}</span>
+                </label>
+                <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Pago{% endif %}</button></noscript>
+              </form>
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endif %}
+      {% endfor %}
+      <div class="total-previstos">
+        <p class="rotulo">Falta pagar{% if qtd_aberta %} <span class="contas">· {{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}</span>{% endif %}</p>
+        <strong>{{ total_aberto|dinheiro }}</strong>
+      </div>
+      <p class="rodape-tela">{{ qtd_paga }} pago{{ qtd_paga|pluralize }} em {{ mes_atual|date:"F" }}. Agrupada por urgência.</p>
+      <p class="nota">Marcar como pago não lança o gasto; o valor real entra pela importação do banco.</p>
+    {% else %}
+      <p class="vazio">Nenhum gasto fixo neste mês.</p>
+    {% endif %}
+  </section>
+
+  <section class="bloco secao-mes" aria-label="Gastos variáveis do mês">
+    <div class="secao-cabecalho">
+      <div>
+        <h2 class="secao-titulo">Gastos variáveis</h2>
+        <p class="secao-nota">Planejado do mês por categoria, sem data e sem check (destinações).</p>
+      </div>
+      {% if total_destinacoes %}<p class="secao-total">{{ total_destinacoes|dinheiro }} planejado</p>{% endif %}
+    </div>
+
+    <ul class="destinacoes">
+      {% for item in destinacoes %}
+      <li class="destinacao{% if not item.plano.ativo %} sem-plano{% endif %}">
+        <div class="destinacao-cabecalho">
+          <span class="destinacao-nome">{{ item.destinacao.categoria.nome }}</span>
+          {% if item.plano.ativo %}
+            <span class="destinacao-valor">{{ item.plano.valor|dinheiro }}</span>
+          {% else %}
+            <span class="destinacao-valor">Sem plano neste mês</span>
+          {% endif %}
+        </div>
+        {% if item.plano.ativo %}
+        <div class="destinacao-barra" role="img" aria-label="Gasto de {{ item.gasto|dinheiro }} de {{ item.plano.valor|dinheiro }}">
+          <span class="destinacao-preenchimento{% if item.gasto > item.plano.valor %} estourou{% endif %}" style="width: {{ item.percentual }}%"></span>
+        </div>
+        <div class="destinacao-numeros">
+          <span>Gasto {{ item.gasto|dinheiro }}</span>
+          <span class="{% if item.resta < 0 %}alerta{% else %}positivo{% endif %}">
+            {% if item.resta < 0 %}Estourou {{ item.resta|dinheiro|cut:"-" }}{% else %}Resta {{ item.resta|dinheiro }}{% endif %}
+          </span>
+        </div>
+        {% endif %}
+        <div class="movimento-acoes">
+          <a class="acao" href="{% url 'financas:editar_destinacao' item.destinacao.pk %}">Editar</a>
+          <form method="post" action="{% url 'financas:alternar_destinacao_do_mes' item.destinacao.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="mes" value="{{ mes_atual|date:'Y-m' }}">
+            <button type="submit" class="acao">{% if item.plano.ativo %}Remover do mês{% else %}Planejar este mês{% endif %}</button>
+          </form>
+        </div>
+      </li>
+      {% empty %}
+        <p class="vazio">Nenhum gasto variável neste mês.</p>
+      {% endfor %}
+    </ul>
+
+    {% if total_destinacoes %}
+    <div class="total-previstos">
+      <p class="rotulo">Resta do gasto variável · {{ total_gasto_destinacoes|dinheiro }} gasto</p>
+      <strong class="{% if total_resta_destinacoes < 0 %}alerta{% endif %}">{{ total_resta_destinacoes|dinheiro }}</strong>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<div class="total-previstos total-plano">
+  <p class="rotulo">Entradas {{ entradas_planejadas_mes|dinheiro }} − gastos fixos {{ compromissos_planejados_mes|dinheiro }} − gastos variáveis {{ total_destinacoes|dinheiro }}</p>
+  <strong class="{% if livre < 0 %}alerta{% endif %}">Livre no mês: {{ livre|dinheiro }}</strong>
+</div>
 {% endblock %}

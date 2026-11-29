@@ -8,6 +8,7 @@
   <div>
     <h1 class="olho">Relatório</h1>
     <p class="mes-atual">{{ mes_atual|date:"F"|capfirst }} de {{ mes_atual|date:"Y" }}</p>
+    <p class="nota">Para onde foi o dinheiro deste mês.</p>
   </div>
   <nav class="mes-controle" aria-label="Navegação de mês">
     <a class="mes-seta" href="?mes={{ mes_anterior|date:'Y-m' }}" aria-label="Mês anterior"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></a>

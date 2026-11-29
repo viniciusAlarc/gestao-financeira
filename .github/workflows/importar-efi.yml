@@ -1,0 +1,40 @@
+name: Importar Efí
+
+on:
+  schedule:
+    # A cada 30 minutos. O cron do GitHub pode atrasar alguns minutos.
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependência
+        run: pip install requests
+      - name: Preparar certificado
+        env:
+          EFI_CERT_P12_BASE64: ${{ secrets.EFI_CERT_P12_BASE64 }}
+          EFI_CERT_SENHA: ${{ secrets.EFI_CERT_SENHA }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/efi"
+          echo "$EFI_CERT_P12_BASE64" | base64 -d > "$RUNNER_TEMP/efi/certificado.p12"
+          chmod 600 "$RUNNER_TEMP/efi/certificado.p12"
+          openssl pkcs12 -in "$RUNNER_TEMP/efi/certificado.p12" \
+            -out "$RUNNER_TEMP/efi/certificado.pem" -nodes \
+            -password pass:"${EFI_CERT_SENHA}"
+          chmod 600 "$RUNNER_TEMP/efi/certificado.pem"
+      - name: Coletar e enviar
+        env:
+          EFI_CLIENT_ID: ${{ secrets.EFI_CLIENT_ID }}
+          EFI_CLIENT_SECRET: ${{ secrets.EFI_CLIENT_SECRET }}
+          EFI_CERTIFICADO: ${{ runner.temp }}/efi/certificado.pem
+          # Produção a partir do corte (Fase 4, 2026-11-29).
+          EFI_AMBIENTE: producao
+          APP_URL: https://viniciusapps.pythonanywhere.com
+          IMPORT_TOKEN: ${{ secrets.IMPORT_TOKEN }}
+        run: python -m scripts.efi_coletor

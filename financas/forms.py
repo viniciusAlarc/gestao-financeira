@@ -15,6 +15,8 @@ from django.utils import timezone
 
 from .models import (
     Categoria,
+    Conta,
+    Destinacao,
     EntradaFixa,
     GastoFixo,
     Movimento,
@@ -65,6 +67,60 @@ class ValorBrasileiroField(forms.DecimalField):
         if isinstance(value, Decimal):
             return f"{value:.2f}".replace(".", ",")
         return super().prepare_value(value)
+
+
+class ContaForm(forms.ModelForm):
+    """Cadastro de conta (F5, 2026-11-28). O saldo de hoje é calculado, não digitado."""
+
+    saldo_inicial = ValorBrasileiroField(
+        label="Saldo inicial",
+        max_digits=15,
+        decimal_places=2,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "0,00",
+            }
+        ),
+        help_text=(
+            "O saldo de partida da conta; o app soma os lançamentos a partir "
+            "dele."
+        ),
+    )
+
+    class Meta:
+        model = Conta
+        fields = ["nome", "tipo", "saldo_inicial", "ativa", "padrao"]
+        labels = {
+            "nome": "Nome",
+            "tipo": "Tipo",
+            "ativa": "Ativa",
+            "padrao": "Conta padrão",
+        }
+        widgets = {
+            "nome": forms.TextInput(attrs={"class": "campo"}),
+            "tipo": forms.Select(attrs={"class": "campo"}),
+            "ativa": forms.CheckboxInput(attrs={"class": "caixa"}),
+            "padrao": forms.CheckboxInput(attrs={"class": "caixa"}),
+        }
+        help_texts = {
+            "padrao": (
+                "A conta usada pelo lançamento rápido. Só uma pode ser padrão."
+            ),
+        }
+
+    def clean_saldo_inicial(self):
+        valor = self.cleaned_data.get("saldo_inicial")
+        return valor if valor is not None else Decimal("0.00")
+
+    def clean(self):
+        dados = super().clean()
+        if dados.get("padrao") and not dados.get("ativa"):
+            raise forms.ValidationError("A conta padrão precisa estar ativa.")
+        return dados
 
 
 class MovimentoRapidoForm(forms.ModelForm):
@@ -236,6 +292,88 @@ class EntradaFixaForm(forms.ModelForm):
         return categoria
 
 
+class DestinacaoForm(forms.ModelForm):
+    """Cadastro do gasto variável: planejado mensal de uma categoria (2026-11-26)."""
+
+    valor = ValorBrasileiroField(
+        label="Valor mensal",
+        max_digits=15,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "0,00",
+            }
+        ),
+    )
+
+    class Meta:
+        model = Destinacao
+        fields = ["categoria", "valor", "ativa"]
+        labels = {
+            "categoria": "Categoria",
+            "valor": "Valor mensal",
+            "ativa": "Ativa",
+        }
+        widgets = {
+            "categoria": forms.Select(attrs={"class": "campo"}),
+            "ativa": forms.CheckboxInput(attrs={"class": "caixa"}),
+        }
+        help_texts = {
+            "valor": (
+                "O gasto variável do mês é a soma dos lançamentos desta categoria, "
+                "sem os pagamentos de gasto fixo."
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        categorias = Categoria.objects.filter(
+            ativa=True,
+            tipo=TipoValor.DESPESA,
+            entra_no_gasto=True,
+        )
+        # Na edição, a categoria atual continua disponível mesmo se foi
+        # desativada depois; o plano antigo não pode ficar sem tela.
+        if self.instance.pk and self.instance.categoria_id:
+            categorias = Categoria.objects.filter(
+                Q(
+                    ativa=True,
+                    tipo=TipoValor.DESPESA,
+                    entra_no_gasto=True,
+                )
+                | Q(pk=self.instance.categoria_id)
+            )
+        _opcoes_de_categoria(self.fields["categoria"], categorias)
+
+    def clean_categoria(self):
+        """Destinação só de despesa ativa que entra no gasto, uma por categoria."""
+        categoria = self.cleaned_data["categoria"]
+        if categoria.tipo != TipoValor.DESPESA:
+            raise forms.ValidationError("Escolha uma categoria de despesa.")
+        editando_a_mesma = (
+            self.instance.pk and categoria.pk == self.instance.categoria_id
+        )
+        if not editando_a_mesma:
+            if not categoria.ativa:
+                raise forms.ValidationError("A categoria está inativa.")
+            if not categoria.entra_no_gasto:
+                raise forms.ValidationError(
+                    "A categoria está fora do gasto do mês."
+                )
+        iguais = Destinacao.objects.filter(categoria=categoria, ativa=True)
+        if self.instance.pk:
+            iguais = iguais.exclude(pk=self.instance.pk)
+        if iguais.exists():
+            raise forms.ValidationError(
+                "Já existe um gasto variável ativo para esta categoria."
+            )
+        return categoria
+
+
 AJUDA_ENTRA_NO_GASTO = (
     "Desmarque para investimento e outros valores que saem do saldo, "
     "mas não são gasto do mês."
@@ -338,11 +476,23 @@ class PrevistoForm(forms.ModelForm):
 
 
 class TarefaForm(forms.ModelForm):
-    """Título da tarefa da rotina; o dono vem da sessão, nunca do formulário."""
+    """Título e dias da tarefa; o dono vem da sessão, nunca do formulário.
+
+    Os dias chegam como lista de strings do CheckboxSelectMultiple e são
+    gravados em ordem ISO, sem separador ("12345"). Pelo menos um dia é
+    obrigatório: tarefa sem dia nunca apareceria na rotina.
+    """
+
+    dias_semana = forms.MultipleChoiceField(
+        label="Dias da semana",
+        choices=Tarefa.DIAS_DA_SEMANA,
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Escolha pelo menos um dia."},
+    )
 
     class Meta:
         model = Tarefa
-        fields = ["titulo"]
+        fields = ["titulo", "dias_semana"]
         labels = {"titulo": "Tarefa"}
         widgets = {
             "titulo": forms.TextInput(
@@ -353,3 +503,17 @@ class TarefaForm(forms.ModelForm):
                 }
             )
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial["dias_semana"] = sorted(self.instance.dias, key=int)
+        campo = self["dias_semana"]
+        if campo.errors:
+            campo.field.widget.attrs["aria-describedby"] = (
+                f"{campo.auto_id}_error"
+            )
+
+    def clean_dias_semana(self):
+        """Normaliza a lista escolhida para a string ordenada do modelo."""
+        return "".join(sorted(self.cleaned_data["dias_semana"], key=int))

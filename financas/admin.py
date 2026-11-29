@@ -9,9 +9,11 @@ from .models import (
     Categoria,
     ConclusaoTarefa,
     Conta,
+    Destinacao,
     EntradaFixa,
     GastoFixo,
     Movimento,
+    PlanoDestinacao,
     Previsto,
     Tarefa,
 )
@@ -96,6 +98,20 @@ class EntradaFixaAdmin(admin.ModelAdmin):
     )
     list_filter = ("ativo", "categoria", "conta")
     search_fields = ("descricao",)
+
+
+@admin.register(Destinacao)
+class DestinacaoAdmin(admin.ModelAdmin):
+    list_display = ("categoria", "valor", "ativa", "criado_em")
+    list_filter = ("ativa", "categoria")
+    search_fields = ("categoria__nome",)
+
+
+@admin.register(PlanoDestinacao)
+class PlanoDestinacaoAdmin(admin.ModelAdmin):
+    list_display = ("destinacao", "competencia", "valor", "ativo")
+    list_filter = ("competencia", "ativo", "destinacao__categoria")
+    date_hierarchy = "competencia"
 
 
 @admin.register(Tarefa)

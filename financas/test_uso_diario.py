@@ -476,7 +476,7 @@ class EditarLancamentoTests(BaseUsoDiario):
         )
         importado.refresh_from_db()
         self.assertEqual(importado.valor, Decimal("30.00"))
-        self.assertContains(resposta, "importado do Inter não pode ser editado")
+        self.assertContains(resposta, "importado do banco não pode ser editado")
 
     def test_pagamento_de_previsto_nao_e_editado(self):
         previsto = self.criar_previsto()
@@ -488,7 +488,7 @@ class EditarLancamentoTests(BaseUsoDiario):
             reverse("financas:editar_movimento", args=[movimento.pk]),
             follow=True,
         )
-        self.assertContains(resposta, "previsto pago")
+        self.assertContains(resposta, "gasto fixo pago")
 
     def test_movimento_desfeito_nao_e_editado(self):
         self.client.post(
@@ -544,7 +544,7 @@ class DesfazerLancamentoTests(BaseUsoDiario):
         )
         movimento.refresh_from_db()
         self.assertFalse(movimento.cancelado)
-        self.assertContains(resposta, "importado do Inter")
+        self.assertContains(resposta, "importado do banco")
 
     def test_desfazer_pagamento_reabre_o_previsto(self):
         previsto = self.criar_previsto()
@@ -642,7 +642,7 @@ class IgnorarPrevistoTests(BaseUsoDiario):
         reabrir = reverse("financas:reabrir_previsto", args=[previsto.pk])
         self.client.post(reabrir)
         resposta = self.client.post(reabrir, follow=True)
-        self.assertContains(resposta, "já está aberto")
+        self.assertContains(resposta, "já está em aberto")
 
     def test_reabrir_previsto_pago_e_recusado(self):
         previsto = self.criar_previsto()
@@ -655,7 +655,7 @@ class IgnorarPrevistoTests(BaseUsoDiario):
         )
         previsto.refresh_from_db()
         self.assertEqual(previsto.status, Previsto.Status.PAGO)
-        self.assertContains(resposta, "Só um previsto resolvido")
+        self.assertContains(resposta, "Só um item resolvido")
 
     def test_get_nao_ignora_nem_reabre(self):
         previsto = self.criar_previsto()

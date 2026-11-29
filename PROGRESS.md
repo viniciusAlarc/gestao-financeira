@@ -3,6 +3,693 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-11-29 — Rotina: dias da semana por tarefa e seção "Outros dias"
+
+**Pedido do dono:** ao criar a tarefa, escolher os dias em que ela deve ser executada (ex.: segunda
+a sexta); fora desses dias ela não é pendência e o dia não fica vermelho no calendário.
+
+**Decisão do dono (29/11):** a lista de hoje mostra só as tarefas do dia; as de outros dias ficam
+na seção recolhida **"Outros dias"**, com os dias e o Editar, para uma tarefa de segunda não sumir
+no fim de semana sem porta de edição.
+
+**Mudou:**
+- `Tarefa.dias_semana` (migration 0011, aplicada no PC em 29/11): dias ISO sem separador, default
+  "0123456" para as tarefas antigas; `dias`, `dias_rotulo` e `acontece_em(dia)`, com validação de
+  pelo menos um dia.
+- `TarefaForm`: checkboxes de segunda a domingo, dias marcados na edição e "Escolha pelo menos um
+  dia." quando vazio.
+- `templates/_campo_dias_semana.html` (novo), incluído em `rotina.html` e `editar_tarefa.html`:
+  chips de 44px, checkbox nativo e o marcado tingido; erro ligado por `aria-describedby`.
+- `financas/views.py`: a lista de hoje só tem as tarefas que valem hoje; `outras_tarefas` alimenta
+  a seção "Outros dias"; o resumo "X de Y" conta só as de hoje e o vazio diz "Nenhuma tarefa para
+  hoje".
+- `financas/rotina.py`: o calendário e o detalhe só contam as tarefas cujo dia da semana está
+  marcado; o dia fora da tarefa fica sem-tarefas, sem link e não fica vermelho.
+- `app.css`: `.campo-dias-semana` e `.outros-dias`, nos tokens da direção C; `DESIGN.md` registra a
+  peça e `base.html` vai a `app.css?v=2026-11-29b`.
+- `financas/test_dias_da_tarefa.py` (novo): 24 testes de modelo, formulário, lista, seção,
+  calendário e detalhe; 2 testes de `test_rotina.py` atualizados para enviar os dias.
+
+**Limite conhecido:** mudar os dias de uma tarefa recalcula o calendário dos dias passados; não há
+retrato congelado por dia.
+
+**Testes:** **486 testes**, com os 78 da rotina verdes (462 + 24; a linha de base foi rodada
+antes). A suíte inteira teve 5 falhas em `test_importacao_efi`, da integração Efí em andamento em
+outra sessão, sem relação com a rotina; registrado aqui e não piorado.
+
+**Falta conferir na vila:** aplicar a 0011 no servidor (P2-31) e conferir no celular os chips de
+dias, a seção "Outros dias" e o calendário sem os dias fora da tarefa (P3-13).
+
+## 2026-11-29 — Corte do Efí: data mínima de importação e credencial de produção
+
+**Pedido do dono:** "pode" para a migration 0010 e para o corte, com o saldo de 121,33.
+
+**Mudou:**
+- `EFI_DATA_CORTE`: o importador pula o que é anterior à data do corte. Sem isso, a rotina de 7
+  dias reimportaria os dias anteriores ao corte, que já estão no saldo inicial, e o saldo dobraria.
+- `importacao_efi.data_de_corte()` e o parâmetro `data_corte` em `importar_pix`; o comando
+  `importar_efi` e o endpoint leem a variável; `.env.example` atualizada.
+- 9 testes novos (Pix e enviado antes do corte, devolução depois do corte, data inválida, endpoint
+  e comando com corte).
+- Migration 0010 aplicada no banco do PC.
+- Certificado de produção movido para `~/.config/efi/` e convertido para PEM; secret
+  `EFI_CERT_P12_BASE64` trocado pelo `.p12` de produção; workflow em `EFI_AMBIENTE: producao`.
+
+**Testes:** 9 novos; os módulos da Efí somam 89 verdes e a suíte inteira está em **486 OK**.
+
+**Ensaio do corte no PC (29/11):** token de produção OK; hoje havia 1 Pix recebido e nenhum
+enviado; o dry-run apontou 1 a criar; a importação real criou 1; a segunda execução criou 0 e pulou
+1 (já importado). O saldo inicial da conta é 0,00, porque o saldo da conta era o próprio Pix, então
+o saldo do app deve fechar em 121,33.
+
+**Isolamento dos testes (29/11):** com o `.env` já apontando para o corte, os testes do comando e do
+endpoint passaram a ler `EFI_DATA_CORTE` e pularam os dados inventados de 26/11 (5 falhas). A base
+dos testes da Efí agora limpa a variável, e os 89 testes dos dois módulos voltaram a passar; a suíte
+inteira está em 486 OK.
+
+**Falta conferir na vila:** ver no Início se o saldo da conta `efi_bank` está em 121,33 (se estiver
+maior, o saldo inicial da conta não é 0,00). O corte real é no servidor (P2-30).
+
+**Próximo:** corte no servidor: publicar na `main`, puxar no PythonAnywhere, aplicar as migrations,
+criar a conta `efi_bank` no admin de lá, definir `EFI_CONTA` e `EFI_DATA_CORTE` no `.env` do
+servidor e disparar o coletor.
+
+## 2026-11-29 — Credencial de homologação do Efí validada
+
+**Pedido do dono:** colocar o certificado HML no lugar certo, cadastrar os secrets e preencher o
+`.env`.
+
+**Mudou:**
+- Certificado `homologacao-969116-financas-HML.p12` movido de Downloads para `~/.config/efi/`,
+  convertido para PEM (não tem senha) e com permissão `600` nos dois arquivos.
+- `.env` local com `EFI_CLIENT_ID`, `EFI_CLIENT_SECRET`, `EFI_CERTIFICADO` e
+  `EFI_AMBIENTE=homologacao`; nenhum valor de segredo passou pelo chat.
+- GitHub: secrets `EFI_CERT_P12_BASE64`, `EFI_CLIENT_ID` e `EFI_CLIENT_SECRET` cadastrados (o
+  `IMPORT_TOKEN` já existia).
+- A conta de destino no app chama-se **`efi_bank`** (criada pelo dono, marcada como padrão, com a
+  Itaú desativada).
+
+**Verificação:** `POST /oauth/token` de homologação respondeu; saldo, Pix recebidos e Pix enviados
+responderam (0 na janela de 7 dias); `importar_efi --conta efi_bank --dry-run` leu a janela e não
+gravou nada. Nenhum segredo foi impresso.
+
+**Falta conferir na vila:** trocar `EFI_CONTA` no `.env` de `Efí` para `efi_bank` (o endpoint usa
+esse valor). Nada de tela.
+
+**Próximo:** a Fase 3 completa depende de um Pix de teste na homologação ou do corte; a Fase 4 é o
+corte.
+
+## 2026-11-29 — Integração Efí, Fase 2: coletor no GitHub Actions e endpoint
+
+**Pedido do dono:** seguimento do plano aprovado, depois de recuperar o admin local e criar a
+conta "Efí".
+
+**Mudou:**
+- `financas/views.py` + `financas/urls.py`: `POST /tarefas/importar-efi/` com `X-Import-Token`
+  (o mesmo `IMPORT_TOKEN`), conta de destino em `EFI_CONTA`, corpo
+  `{"recebidos": [...], "enviados": [...]}` e resposta `{ok, criados, pulados, erros}`.
+- `scripts/efi_coletor.py` (novo): lê o Efí dia a dia na janela de `EFI_JANELA_DIAS` (padrão 7)
+  com o cliente da Fase 1 e POSTa no app; sai com 1 se o app recusar ou se algum Pix for recusado.
+  O log do runner leva só contagens, porque o repositório é público.
+- `.github/workflows/importar-efi.yml` (novo): a cada 30 minutos e sob demanda; monta o PEM a
+  partir de `EFI_CERT_P12_BASE64` (e `EFI_CERT_SENHA`, se houver) e usa
+  `EFI_AMBIENTE=homologacao` até o corte. O schedule só dispara a partir da branch padrão
+  (`main`); até lá, roda por `workflow_dispatch`.
+- `financas/test_importacao_efi.py`: 10 testes do endpoint.
+- `financas/test_coletor_efi.py` (novo): 12 testes de janela, coleta, envio e saída do script.
+- `.env.example`: `EFI_CONTA`, `APP_URL` e `EFI_JANELA_DIAS`.
+
+**Testes:** 22 novos; os dois módulos da Efí somam 80 verdes e a suíte inteira está em **451 OK**.
+
+**Falta conferir na vila:** nada de tela. A coleta real depende das credenciais (P2-26) e de
+`EFI_CONTA` no `.env` do servidor (P2-30).
+
+**Próximo:** Fase 3 (homologação ponta a ponta, quando as credenciais chegarem).
+
+## 2026-11-28 — Integração Efí, Fase 1: cliente, importador, comando e migration
+
+**Pedido do dono:** "VAI", depois de responder as conferências e decisões da conta Efí.
+
+**Decisões do dono (registradas em `04-integracao-efi-bank.md`, seção 11):** conta MEI com menu
+API; o dono e a esposa acessam a mesma conta; a API é usada só para ler (nenhum envio); uma chave
+Pix aleatória; arquitetura A (GitHub Actions, dado pode transitar pelo runner em memória);
+histórico da Pluggy fica; conta nova "Efí" no corte e contas antigas não são apagadas. Tarifas
+conferidas: recebido de mesma titularidade é grátis, de outra são 30 por mês e 1,19% depois;
+envio via API é tarifado, mas não usamos.
+
+**Mudou:**
+- `financas/efi_api.py` (novo): OAuth `client_credentials` com Basic Auth e certificado (mTLS) em
+  toda chamada, saldo, Pix recebidos e enviados. Certificado só em PEM (`.p12` recusado com o
+  comando de conversão); ambiente padrão homologação.
+- `financas/importacao_efi.py` (novo): `endToEndId` como `id_externo`, recebido vira receita,
+  enviado `REALIZADO` vira despesa, devolução `DEVOLVIDO` vira despesa com o `rtrId`, data no fuso
+  de São Paulo, usuário técnico `Efí`, categoria `Não categorizado` com as regras por descrição
+  que já existiam.
+- `financas/management/commands/importar_efi.py` (novo): `--conta`, `--desde`, `--ate`,
+  `--dry-run` e `--conferir-saldo`; consulta dia a dia porque a doc não informa o parâmetro de
+  página.
+- `financas/models.py`: `Movimento.Origem.EFI`; migration `0010_alter_movimento_origem` escrita à
+  mão, ainda não aplicada (P2-29).
+- `financas/test_importacao_efi.py` (novo, 58 testes): mapeamento, fuso, status, devolução,
+  idempotência, dry-run, cliente com sessão falsa e comando com dublê.
+- `.env.example`: variáveis da Efí (nomes, sem valor).
+
+**Testes:** 58 novos; suíte inteira em **404 OK** (a F2 da outra sessão entrou no meio; nada dela
+foi revertido).
+
+**Falta conferir na vila:** nada de tela. A verificação real da chamada (Fase 3) espera as
+credenciais de homologação (P2-26) e a migration 0010 no PC (P2-29).
+
+**Próximo:** Fase 2 (coletor no GitHub Actions e endpoint `POST /tarefas/importar-efi/`).
+
+## 2026-11-29 — Correção do celular: Relatório fora da barra e FAB abaixo do "Mais"
+
+**Pedido do dono:** pelas imagens, no celular o Relatório aparecia na barra sem ícone e duplicado
+no "Mais", e o "+ Lançar" cobria as opções do "Mais".
+
+**Causa:** o `.topo` é sticky com `z-index: 10` e cria a pilha da barra/menu; o FAB estava com
+`z-index: 15`, fora dessa pilha, então cobria o menu. O Relatório do topo é um `nav-completo` (link
+de desktop) e, no CSS carregado pelo aparelho, o corte do celular não estava valendo; a barra
+ficava com seis itens e o "Mais" repetia o link.
+
+**Corrigido:**
+- `navegacao.css`: `.navegacao .nav-completo { display: none; }` no corte de 719px; o Relatório
+  fica só no "Mais", com o ícone `i-relatorio`.
+- `navegacao.css`: o FAB desceu de `z-index: 15` para **5**, abaixo da pilha do topo (10), da
+  barra (20) e do menu (30); o "Mais" aberto cobre o botão.
+- `base.html`: `app.css` e `navegacao.css` em `?v=2026-11-29a`, para o PWA não servir o CSS antigo
+  em cache.
+- `test_navegacao.py`: 2 testes de regressão (Relatório só no "Mais" com ícone e FAB abaixo do
+  topo).
+
+**Revisão do celular:** a barra volta a cinco destinos (Início, Lançamentos, Mês, Rotina, Mais); o
+Relatório, Categorias, Contas e Sair ficam no "Mais"; o Ajustes é só do desktop; os formulários
+seguem atrás dos "+"; o calendário mantém as cores novas.
+
+**Testes:** **453 OK** (451 + 2). A sessão da Efí segue em paralelo; nada dela foi revertido (G21).
+
+**Falta conferir na vila:** recarregar o app no celular (o CSS mudou de versão) e conferir a barra
+de cinco itens, o "Mais" com Relatório/ícone/Contas/Sair e o FAB sem cobrir o menu
+(P3-13/P3-16).
+
+## 2026-11-29 — F6: verificação final da reestruturação de UX
+
+**Pedido do dono:** "pode fazer a f6".
+
+**Verificado:**
+- `manage.py check`: sem issues.
+- Suíte completa: **451 OK** (a linha de base da F5 era 429; a sessão da Efí entrou com 80 testes
+  no intervalo).
+- Breakpoints: 360/375 (uma coluna, barra inferior), 680 (Lançamentos em duas colunas), 720 (topo),
+  900 (Início em duas colunas), 1024 (Mês em duas colunas) e 1280; `body` com `overflow-x: clip`.
+- PWA: `theme_color #1e3a28`, `background_color #f1eee6`, ícones 192/512; `app.css` em
+  `?v=2026-11-28a`.
+- Foco de teclado: o anel de 2px cobria `a`, `button`, `input`, `select` e `textarea`; a F6 incluiu
+  `summary:focus-visible` (menus, "+ Adicionar", "+ Nova tarefa", "Adicionar descrição") e o teste
+  de acessibilidade passou a cobrar o seletor.
+- Correção de layout: o formulário de Lançamentos era escondido até 719px, mas a grade vira duas
+  colunas em 680px; a faixa 680–719 ficava com uma coluna vazia. O corte do formulário foi para
+  679px.
+- `DESIGN.md` ganhou a seção 8 com os componentes da reestruturação (botão global, Início, Mês,
+  Lançamentos, Ajustes/Contas, Rotina, breakpoints e foco).
+
+**Não verificado pelo assistente:** a conferência visual e de toque no celular a 360/375px, que
+fica com o dono em P3-13/P3-16. Nenhum dado real foi lido.
+
+**Testes:** **451 OK**. A reestruturação F1 a F6 está concluída no código.
+
+**Falta conferir na vila:** a conferência visual no celular (P3-13/P3-16), incluindo o calendário
+da rotina, o "+ Lançar", o Ajustes/Mais e a Rotina.
+
+## 2026-11-28 — F5 da reestruturação de UX: Contas, Ajustes e Rotina
+
+**Pedido do dono:** "pode seguir para F5", com a recomendação da D-UX-6 (criar a tela de Contas).
+
+**Mudou:**
+- **Contas:** tela nova em `/contas/` (`financas/views.py`, `templates/contas.html`,
+  `templates/editar_conta.html` e o parcial `_conta_form_campos.html`; `ContaForm` em
+  `financas/forms.py`): listar, criar, editar e marcar a conta padrão; o saldo de hoje é calculado e
+  o inicial aceita vírgula. "Tornar padrão" desmarca a outra; o formulário recusa padrão inativa.
+  Os avisos de "sem conta padrão" em Lançamentos e Mês agora apontam para Contas, não para o admin.
+- **Ajustes:** no desktop, Categorias, Contas e Sair viraram o menu **Ajustes** no topo (o link
+  Categorias e o botão Sair soltos saíram); no celular, o "Mais" ganhou **Contas**. O CSS do menu
+  está em `financas/static/financas/navegacao.css`.
+- **Rotina:** o formulário "Nova tarefa" saiu do topo e ficou atrás de **"+ Nova tarefa"**, depois
+  da lista; a lista vem primeiro (o calendário segue abaixo).
+- **Início:** o primeiro passo do estado vazio agora leva a Contas e a Categorias.
+- `financas/test_contas.py` (novo, 6 testes); o teste de navegação ganhou Contas; o teste de
+  Categorias passou a cobrar o `aria-current` no summary do Ajustes.
+
+**Relatório:** o subtítulo e a prévia no Início já tinham entrado na F1/F2; nada novo aqui.
+
+**Testes:** **429 OK** (422 + 7: 6 de Contas + 1 de navegação). A sessão da Efí segue em paralelo;
+nada dela foi revertido (G21).
+
+**Falta conferir na vila:** no celular a 360/375px, o "Mais" com Contas, a tela de Contas (criar,
+editar e tornar padrão) e o "+ Nova tarefa" na Rotina; no desktop, o menu Ajustes
+(P3-16/P3-17).
+
+**Próximo:** F6 (verificação final: 360/375/768/1280, teclado, contraste, PWA, `DESIGN.md` e o
+checklist do G11).
+
+## 2026-11-28 — Calendário da rotina: cores mais vivas
+
+**Pedido do dono:** "preciso de cores mais vivas para compor o calendário da rotina, as cores estão
+muito fracas".
+
+**Mudou:** a escala de quatro níveis do calendário em `financas/static/financas/app.css`:
+- nenhuma: fundo `#f4a08c`, borda `#c9604a`, texto `#4a160d`;
+- parcial: fundo `#f2c14e`, borda `#b8861f`, texto `#43300a`;
+- maioria: fundo `#a8d88f`, borda `#5f9e4a`, texto `#16351f`;
+- todas: fundo `#1f7a4d`, borda `#145c39`, texto `#f8f6f0`.
+
+A legenda usa os mesmos fundos; a fração perdeu a opacidade de 0,9; o `app.css` subiu para
+`?v=2026-11-28a`. Contraste AA conferido: 7,26 / 7,51 / 8,24 / 4,92.
+
+**Testes:** 63 de rotina/acessibilidade OK; a suíte completa fechou em 429 com a F5.
+
+**Falta conferir na vila:** o calendário no celular a 360 e 375px (P3-13).
+
+## 2026-11-28 — F4 da reestruturação de UX: o novo Lançamentos
+
+**Pedido do dono:** "pode seguir", depois da F3.
+
+**Mudou:**
+- `templates/lancamentos.html`: a lista vem primeiro; o formulário só aparece com `?novo=1` no
+  celular (no desktop, painel lateral). Os campos visíveis são **Valor, Categoria e Data**, e a
+  descrição fica atrás de "Adicionar descrição". A linha inteira abre a edição/detalhe; as duas
+  ações inline (Editar/Desfazer) saíram.
+- `templates/detalhe_movimento.html` (novo): para o que não pode ser editado (importado, previsto
+  pago ou lançamento desfeito), a tela explica o motivo e oferece o **Desfazer** quando existe.
+- `templates/editar_movimento.html`: ganhou o Desfazer embaixo do formulário.
+- `financas/views.py`: `mostrar_form` (`?novo=1`), total "Gasto realizado" filtrado por
+  `categoria__entra_no_gasto` (D-UX-5, alinhado à home e ao Relatório) e a edição renderiza o
+  detalhe em vez de redirecionar. Mensagens de importado passaram de "Inter" para "banco" (o Inter
+  não é mais a fonte).
+- `financas/static/financas/lancamentos.css` (novo): formulário escondido no celular, detalhes da
+  descrição e linha clicável; o painel do desktop já era sticky no `app.css`.
+- `templates/base.html`: o botão global aponta para `?novo=1#novo`.
+- `financas/test_lancamentos.py` (novo, 8 testes); `test_navegacao.py`, `test_uso_diario.py` e
+  `tests.py` atualizados para o novo alvo e o novo total.
+
+**Testes:** **422 OK** (414 + 8 da F4). A sessão da Efí segue em paralelo; nada dela foi revertido
+(G21).
+
+**Falta conferir na vila:** no celular a 360/375px, a lista primeiro, o "+ Lançar" abrindo o
+formulário de três campos, o detalhe de um importado/previsto pago e o Desfazer; no desktop, o
+painel lateral (P3-16/P3-17).
+
+**Próximo:** F5 (Relatório com subtítulo, Ajustes com Categorias/Contas/Sair e Rotina com lista
+primeiro).
+
+## 2026-11-28 — F3 da reestruturação de UX: o novo Mês
+
+**Pedido do dono:** "pode seguir, tudo correto", depois da F2.
+
+**Mudou:**
+- `templates/previstos.html`: a tela passou a seguir a ordem **Entradas → Gastos fixos → Gastos
+  variáveis → Livre no mês**. Os quatro cadastros saíram do scroll e ficaram atrás de um único
+  **"+ Adicionar"**, que abre um formulário por vez por
+  `?novo=fixo|variavel|entrada|avulso`. Os gastos fixos foram agrupados por urgência (Atrasadas,
+  Esta semana, Mais tarde, Pagas). O rodapé fecha a conta com os mesmos números da home; o check
+  "Pago" ganhou a ajuda "marcar como pago não lança o gasto" (D-UX-4).
+- `templates/cadastros.html` (novo) e a view/rota `cadastros` (`/previstos/cadastros/`): a lista de
+  gastos fixos e entradas fixas com editar/desativar saiu do corpo do Mês. O link "Gerenciar
+  cadastros" fica no topo. Desativar a partir dela volta para ela (`voltar=cadastros`).
+- `financas/views.py`: `form_aberto`, `grupos_despesa`, `entradas_planejadas_mes`,
+  `compromissos_planejados_mes` e `livre`; a view `cadastros`; o desativar aceita `voltar`; as
+  listas de cadastros saíram do contexto do Mês (o `total_fixos` do teste continua).
+- `financas/static/financas/mes.css` (novo): menu do "+", grupos e o rodapé do livre; duas colunas
+  no desktop a partir de 1024px.
+- `templates/base.html`: carrega o `mes.css`.
+- `financas/test_mes.py` (5 testes) e `financas/test_cadastros.py` (5 testes);
+  `test_gastos_fixos.py` atualizado para o total do mês e o link para a tela de cadastros.
+
+**Testes:** **414 OK** (404 + 10 da F3). A sessão da Efí segue em paralelo; nada dela foi
+revertido (G21).
+
+**Falta conferir na vila:** no celular a 360/375px, o "+ Adicionar" com as quatro escolhas, os
+grupos por urgência, a tela de cadastros e o rodapé do livre; no desktop, as duas colunas
+(P3-16/P3-17).
+
+**Próximo:** F4 (Lançamentos: lista primeiro, "+ Lançar" abrindo o formulário de 3 campos e ações
+na edição).
+
+## 2026-11-28 — F2 da reestruturação de UX: o novo Início
+
+**Pedido do dono:** "pode prosseguir", depois da F1.
+
+**Mudou:**
+- `templates/inicio.html`: a tela deixou de ter cinco blocos e nove números. Agora: saldo como
+  herói; **"Livre no mês"** com a conta por extenso (entradas − gastos fixos − gastos variáveis);
+  **"Falta pagar"** e **"Gasto realizado"** como duas linhas com link; prévia **"Para onde foi"**
+  com as cinco maiores categorias (três no celular); no desktop, a lista das próximas cinco contas
+  ao lado; cartão **"Primeiros passos"** quando não há dado. O bloco separado de gasto variável
+  saiu.
+- `financas/views.py` (`inicio`): contexto novo `top_categorias` (percentual sobre o gasto
+  realizado), `proximas_contas` (cinco abertas por vencimento), `qtd_aberta` e `tem_dados`; o
+  gasto passou a sair de uma consulta reaproveitada. Nenhum cálculo de negócio mudou.
+- `financas/static/financas/inicio.css` (novo): grid de duas colunas no desktop, linhas de apoio,
+  barras da prévia e estado vazio; sem filete colorido, gradiente ou sombra (G19).
+- `templates/base.html`: carrega o `inicio.css`.
+- `financas/test_inicio.py` (novo, 6 testes): conta do livre, cinco maiores categorias e
+  percentual, próximas cinco contas, estado vazio e ausência do bloco separado.
+- Testes de `TelaInicialTests` e `test_entrada_fixa` atualizados para a nova ordem e os novos
+  rótulos; o teste do link do Relatório ganhou um lançamento para a prévia existir.
+
+**Testes:** **404 OK**. A conta: 340 da F1 + 6 da F2 + 58 que a sessão da Efí adicionou em
+paralelo (G21); nada da outra sessão foi revertido.
+
+**Falta conferir na vila:** no celular a 360/375px, a nova ordem do Início, a prévia de três
+categorias, as duas linhas e o cartão de primeiros passos; no desktop, a lista das próximas contas
+ao lado (P3-16/P3-17).
+
+**Próximo:** F3 (Mês: ordem entradas → gastos fixos → gastos variáveis → livre, um único "+" e
+cadastros fora do scroll).
+
+## 2026-11-28 — F1 da reestruturação de UX: linguagem, navegação e botão de lançar
+
+**Pedido do dono:** "pode continuar de onde parou", depois das decisões D-UX-1 a D-UX-3 do
+documento 06 (Rotina continua aba, nomes de 27/11 mantidos, saldo como herói).
+
+**Mudou:**
+- `templates/base.html` + `financas/static/financas/navegacao.css` (novo): botão flutuante
+  **"+ Lançar"** em todas as telas autenticadas, de 48px, sem sombra, com `z-index` abaixo da
+  barra inferior; aponta para `/lancamentos/#novo-lancamento`.
+- `templates/lancamentos.html`: o formulário ganhou `id="novo-lancamento"` (alvo do botão).
+- `templates/inicio.html`: "Gasto fixo" e "Gasto variável" sem os parênteses longos (as palavras
+  "compromissos" e "destinações" ficam na nota), "Falta pagar" no lugar de "Gasto fixo em aberto",
+  tag "resta" no bloco de gasto variável e o link **"Ver para onde foi →"** para o Relatório.
+- `templates/previstos.html`: subtítulo "Plano do mês: entradas, gastos fixos e gastos variáveis."
+  e as notas "(compromissos)" e "(destinações)".
+- `templates/relatorio.html`: subtítulo "Para onde foi o dinheiro deste mês."
+- `templates/editar_gasto_fixo.html` e `editar_entrada_fixa.html`: textos sem "previsto".
+- `financas/views.py`: mensagens trocam "previsto" por "gasto fixo" ou "item"; nenhum cálculo,
+  modelo, migration ou rota mudou.
+- `financas/test_navegacao.py` (novo): 7 testes do botão global, dos subtítulos, dos rótulos do
+  Início e do link para o Relatório.
+- Testes que conferiam "Gasto fixo em aberto" e as mensagens antigas foram atualizados.
+
+**Testes:** **340 OK** (333 + 7). Nenhum dado real foi lido.
+
+**Falta conferir na vila:** no celular (360 e 375px), o botão "+ Lançar" acima da barra, o link
+"Ver para onde foi" no Início e os subtítulos de Mês e Relatório (P3-16/P3-17).
+
+**Próximo:** F2 (Início: herói, livre no mês, falta pagar, gasto realizado e prévia por
+categoria).
+
+## 2026-11-27 — Rotina: calendário do mês com o cumprimento de cada dia
+
+**Pedido do dono:** "trazer mais funcionalidades à sessão de rotinas... poder ver o quanto estamos
+cumprindo cada tarefa a cada dia, exibindo um calendário com cores... algo parecido com o que o
+Daylio faz", para manter o histórico do cumprimento dos objetivos diários.
+
+**Decisões fechadas com o dono (2026-11-27):** calendário **mensal agregado** (não grade por
+tarefa); tocar no dia **abre o detalhe** com as tarefas concluídas e em aberto; **quatro níveis**
+de cor (nenhuma, parcial, maioria, todas); o histórico mora **na própria aba Rotina**, abaixo da
+lista, com setas de mês.
+
+**Mudou:**
+- `financas/rotina.py` (novo): `calendario_do_mes` monta as semanas de domingo a sábado e calcula,
+  por dia, quantas tarefas que já existiam naquele dia (`Tarefa.criada_em` no fuso local) foram
+  concluídas; `detalhe_do_dia` lista as tarefas daquele dia com o estado. Sem migration: o
+  `ConclusaoTarefa` já guardava o histórico.
+- `financas/views.py`: a view `rotina` aceita `?mes=AAAA-MM` e `?dia=AAAA-MM-DD` (o dia manda no
+  mês; data inválida ou futura é ignorada), preserva `?perfil=` nos links e passa o calendário e o
+  detalhe ao template.
+- `templates/rotina.html`: calendário de sete colunas com número e fração "3/4" em cada dia,
+  legenda de cinco estados, dia de hoje com contorno e o detalhe do dia abaixo. A cor não é o
+  único sinal: a fração e o `aria-label` repetem o dado.
+- `financas/static/financas/app.css`: peça `.calendario-rotina` com os quatro tons em tokens
+  `--rotina-*` (contraste AA: 5,08 / 4,78 / 9,10 / 5,31), legenda, detalhe e destaque de
+  hoje/selecionado; sem filete em aresta (G19). `docs-dev/guias/DESIGN.md` ganhou o princípio 9.
+- `templates/base.html`: `app.css?v=2026-11-27a` para o PWA pegar o CSS novo.
+- `financas/test_historico_rotina.py` (novo): 26 testes de níveis, fuso, escopo por perfil,
+  navegação, detalhe, entradas inválidas e links.
+
+**Limite conhecido:** excluir uma tarefa apaga o histórico dela (decisão já registrada em
+`excluir_tarefa`), então o calendário dos dias passados é recalculado sem ela. O calendário não é
+um retrato congelado do dia.
+
+**Testes:** **333 OK** (307 + 26; linha de base rodada antes de mexer).
+
+**Falta conferir na vila:** o calendário e o detalhe no celular, a 360 e 375px (P3-13).
+
+## 2026-11-27 — Pesquisa de UX e plano de reestruturação (sem código)
+
+**Pedido do dono:** "quero reestruturar todo o UX dessa aplicação, estou achando meio confuso de
+utilizar... pesquise as principais soluções de gerenciamento de finanças do mercado e compare com
+as telas do nosso app... montando um plano... pensando na interface desktop e mobile".
+
+**Feito:** pesquisa de **20 apps** (10 internacionais e 10 brasileiros, com fontes), princípios de
+UX (NN/g, Material 3, Apple HIG e Baymard) e auditoria dos 14 templates reais; plano em
+`docs-dev/a-codar/06-reestruturacao-ux.md`, com comparação de mercado, diagnóstico de 12 problemas,
+arquitetura proposta, glossário, wireframes, fases F0 a F6 e as decisões D-UX-1 a D-UX-6.
+Nenhum código foi alterado.
+
+**Decisões fechadas no mesmo dia (D-UX-1 a D-UX-3):** navegação com **Início, Lançamentos, Mês,
+Rotina e Mais + "+ Lançar"** (o Relatório fica em "Mais", com prévia no Início); os nomes de 27/11
+("gasto fixo" e "gasto variável") foram mantidos e serão uniformizados; o **saldo das contas**
+continua como número herói do Início. D-UX-4 a D-UX-6 ficam para as fases F3, F4 e F5.
+
+**Encaixe (G21):** o ajuste da tela Mês da sessão paralela de 27/11 (listagem primeiro e nomes
+"gasto fixo/gasto variável") foi lido e incorporado; nada foi revertido. O plano parte dele e
+aponta só o que continua faltando.
+
+**Testes:** **307 OK** (linha de base rodada antes de escrever; nenhum código alterado).
+
+**Falta conferir na vila:** o "pode" para começar a fase F1; o plano está em
+`docs-dev/a-codar/06-reestruturacao-ux.md`.
+
+## 2026-11-27 — Tela do Mês: listagem primeiro e nomenclatura gasto fixo/gasto variável
+
+**Pedido do dono:** a tela estava confusa (clicar em Destinações abria um card enorme de cadastro
+e a lista ficava embaixo); queria ênfase na listagem, botão simples para cadastrar e a
+nomenclatura "gasto fixo (compromissos)" e "gasto variável (destinações)" para ficar entendível
+para a esposa.
+
+**Mudou:**
+- `templates/previstos.html` reorganizado em três seções visíveis: **Gastos fixos**, **Gastos
+  variáveis** e **Entradas**; cada uma mostra a lista primeiro e o cadastro atrás de um botão
+  **"Adicionar ..."** recolhido (`details.form-novo`), que abre sozinho em caso de erro.
+- **Gerenciar cadastros** recolhido no fim, com os cadastros de gasto fixo/entrada (editar e
+  desativar); **Gasto fixo avulso** também recolhido.
+- Entradas passaram a usar o check **"Recebido"** e o total **"A receber"**; a mensagem da ação
+  muda para "Recebido" na receita.
+- Início: **Gasto fixo (compromissos)**, **Gasto variável (destinações)**, **Gasto realizado** e
+  **Gasto fixo em aberto**; o resumo de destinações virou **Gasto variável**.
+- Mensagens e formulário: "Gasto variável" no cadastro/edição/remover/planejar; "Gasto fixo
+  avulso" no previsto avulso; o texto de desativar diz que o previsto aberto será removido.
+- No celular, o menu **Mais** ganhou o ícone de **Relatório** (`#i-relatorio` no sprite e o
+  espaçamento em `.mais-menu a`, no `destinacoes.css`).
+- `financas/static/financas/destinacoes.css`: `.secao-mes`, `.secao-cabecalho`, `.secao-titulo`,
+  `.secao-nota`, `.secao-total` e `.form-novo` (títulos em serifa da direção C, cadastro
+  recolhido). Não mexi no `app.css` da sessão de design (G21).
+- Views: `previstos_despesa`/`previstos_receita`, `total_a_receber` e `qtd_a_receber`; o contexto
+  `previstos` continua para os testes existentes.
+
+**Testes:** **307 OK** (306 + 1 do "Recebido"/"A receber").
+
+**Falta conferir na vila:** a 360/375px (P3-16) e a leitura da nova hierarquia; publicar no
+servidor com a 0009 (P2-28).
+
+## 2026-11-27 — Conversão dos 6 e remoção do fluxo "Virar destinação"
+
+**Pedido do dono:** "transforma tudo que é pra ser destinação em destinação logo, e tira esse
+botão de virar destinação, se eu quiser uma nova destinação eu crio, esse fluxo não deve
+existir".
+
+**Conversão (script único, em transação):** os 6 gastos fixos viraram **4 destinações**, porque
+o modelo é uma destinação por categoria:
+- **Moradia:** Cuidado da Pietra + limpeza casa.
+- **Pets:** Ração Estrelinha + Ração Julieta.
+- **Transporte:** Gasolina.
+- **Saúde:** Terapia Kethlen.
+
+O script criou a destinação (ou somou na já ativa da categoria), desativou o `GastoFixo`, apagou
+o `Previsto` do mês corrente e atualizou o plano do mês. Meses passados ficaram. O Empréstimo
+Cons. foi desativado; o previsto pago deste mês ficou no histórico. Nenhum valor foi impresso.
+
+**Fluxo removido:** a view `virar_destinacao`, a rota, o template `virar_destinacao.html`, os
+links em `previstos.html`/`editar_gasto_fixo.html` e os 3 testes do botão. Nova destinação é
+criada pelo formulário **"Adicionar destinação"** na aba Mês; a ação **"Desativar"** do
+compromisso continua.
+
+**Testes:** **306 OK** (309 menos os 3 testes do fluxo removido).
+
+**Falta conferir na vila:** conferir no celular (P3-16) e publicar no servidor com a 0009
+(P2-28).
+
+## 2026-11-27 — Migration 0009 aplicada no PC
+
+**Pedido do dono:** "pode prosseguir com o plano".
+
+**Feito:** `manage.py showmigrations` e `migrate` conferidos: a 0009 já estava aplicada no PC
+(`[X]`) e o `migrate` não tinha nada a fazer. Nenhum dado financeiro foi lido ou alterado; as
+tabelas `financas_destinacao` e `financas_planodestinacao` existem no banco local. O banco do
+PC está em 0001–0009.
+
+**Falta:** a conversão e a remoção do fluxo foram feitas no mesmo dia (entrada acima); falta
+conferir no celular (P3-16) e publicar no servidor com a 0009 (P2-28).
+
+## 2026-11-26 — Compromissos e destinações: a separação que faltava
+
+**Pedido do dono:** "atualmente está misturado o que é gasto garantido (conta de internet,
+120 por mês) com o que é destinação (Pietra, 400 por mês)... precisamos reestruturar"; depois
+de pesquisar 9 apps, o dono fechou as decisões e pediu "pode seguir as recomendações e codar
+tudo".
+
+**Decisões (2026-11-26):** destinação = planejado mensal de uma categoria de despesa; cadastro
+que repete, sem rollover; nomes "Compromissos" e "Destinações"; o compromisso continua com
+vencimento e check "Pago", a destinação não tem data nem check. Plano em
+`docs-dev/a-codar/05-compromissos-e-destinacoes.md`.
+
+**O que mudou:**
+- `financas/models.py`: `Destinacao` (categoria + valor mensal + ativa; uma ativa por
+  categoria) e `PlanoDestinacao` (competência, valor, ativo; único por destinação/mês).
+  Migration `0009_destinacao_planodestinacao_and_more` escrita, **não aplicada** no banco
+  real (P2-28).
+- `financas/destinacoes.py`: geração idempotente do plano do mês, atualização do mês corrente
+  e `gastos_por_categoria()`, que soma os movimentos da categoria no mês **sem** os
+  pagamentos de compromisso (`previsto__isnull=True`). Pagar em partes funciona; o número é
+  planejado − gasto = resta.
+- `financas/views.py` e `templates/previstos.html`: a aba "Previstos" virou **Mês** (a rota
+  `previstos` ficou), com o bloco de destinações: planejado, gasto, resta, barra, "Remover do
+  mês"/"Planejar este mês" e edição do cadastro.
+- `templates/inicio.html` e `financas/views.py`: "Fixo do mês" virou **Planejado do mês**:
+  entradas − compromissos − destinações = **Livre no mês**, mais o resumo das destinações. O
+  `ignorado` (Pago) continua no planejado, porque o dinheiro foi resolvido.
+- Ações novas: **Virar destinação** (confirmação, cria a destinação, desativa o gasto fixo e
+  apaga o previsto do mês corrente; se estava pago, o movimento continua e passa a contar na
+  destinação) e **Desativar** (desativa o gasto fixo e apaga o previsto aberto do mês).
+- `templates/editar_destinacao.html`, `templates/virar_destinacao.html` e
+  `financas/static/financas/destinacoes.css` (arquivo separado por causa da sessão de design
+  C). O admin registra os dois modelos; `test_destinacoes.py` cobre modelo, geração, gasto
+  parcial, formulário, tela, remover/planejar, conversão, desativação, início e login.
+
+**Testes:** linha de base 288 OK; agora **309 testes OK** (21 novos de destinações + os
+ajustes de `TelaInicialTests`, `TelaInicialFixoDoMesTests` e o rótulo "Mês" em
+`test_acessibilidade.py`).
+
+**Convivência com a sessão paralela (G21):** a sessão de design C reescrevia `app.css` e
+`base.html` enquanto eu codava. Encaixei sem reverter: o CSS das destinações ficou em
+`destinacoes.css`, o link entrou no `base.html` e o grid de quatro cartões respeita
+`.fixo-grade-quatro`. A sessão de design adicionou os ícones e o layout dos cartões; os
+templates de destinação não foram tocados por ela.
+
+**Falta conferir na vila:** aplicar a 0009 no PC (G3), converter os 6 gastos fixos pela tela
+(limpeza casa, Cuidado da Pietra, Terapia Kethlen, Gasolina, Ração Estrelinha e Ração
+Julieta), desativar o Empréstimo Cons. e conferir a tela a 360/375px (P3-16).
+
+## 2026-11-26 — Direção C: ícones removidos e CSS versionado
+
+**Pedido do dono:** ao ver a tela inicial, perguntou "qual é o sentido dessas formas geométricas?".
+
+**O que se descobriu:** o navegador do dono estava com o `app.css` da direção A em cache. Prova no
+print: cartão único com divisórias, etiqueta com borda e o SVG no tamanho padrão (300×150,
+preenchido de preto) porque o CSS em cache não tinha a regra do ícone. O `destinacoes.css` novo
+carregava o grid de quatro colunas, o que misturou as duas versões.
+
+**O que mudou:**
+- `templates/base.html`: o link do `app.css` passou a ter versão (`?v=2026-11-26d`), então o
+  navegador não reaproveita o CSS antigo; os quatro símbolos geométricos saíram do sprite.
+- `templates/inicio.html`: os quatro `<svg>` dos cartões do planejado foram removidos, por decisão
+  do dono. As formas eram decoração tirada do template e duas não diziam nada ("quadrado riscado"
+  para destinações e "círculo" para livre).
+- `financas/static/financas/app.css`: a regra `.fixo-icone` saiu. O cartão perdeu também o `min-height`
+  e o alinhamento ao pé que só faziam sentido com o ícone: agora o conteúdo fica no topo e a altura
+  vem do conteúdo (o `grid` iguala os quatro). O `.fixo-valor` zerou a margem do `<dd>`, que trazia
+  40px de recuo do navegador e desalinhava o número do rótulo dentro do cartão.
+
+**Testes:** os módulos de tela e acessibilidade rodaram 81, todos passando (a falha do rótulo "Mês"
+que vinha da sessão paralela já não aparece). A suíte inteira rodou em seguida: **309 testes, OK**.
+
+**Falta conferir na vila:** recarregar a tela inicial e confirmar os quatro cartões sem ícone e a
+faixa verde com o CSS novo.
+
+## 2026-11-26 — Direção C, "Verde profundo": aplicada no app
+
+**Pedido do dono:** "perfeito. Pode aplicar", depois de comparar a amostra com a direção A.
+
+**O que mudou:**
+- `financas/static/financas/app.css` reescrito com os tokens da C (verde profundo, papel,
+  creme, serifa em títulos e em todos os números), mantendo todos os nomes de classe. A faixa
+  `.saldo` virou bloco verde que sangra até a borda e mantém o texto alinhado à coluna do
+  `.container` por `padding-inline` calculado. O fixo virou cartões de linha fina com ícone de
+  traço; listas e estados passaram a fio neutro, check quadrado e valor serifado.
+- `templates/inicio.html`: quatro ícones geométricos nos cartões do planejado (uns triângulo
+  para cima e para baixo, um quadrado riscado, um alvo pequeno).
+- `templates/base.html`: `theme-color` para `#1e3a28` e quatro símbolos novos no sprite.
+- `financas/static/financas/manifest.webmanifest`: `theme_color` `#1e3a28` e
+  `background_color` `#f1eee6`.
+
+**Convivência com a sessão paralela (G21):** enquanto eu trabalhava, outra sessão implementava
+as destinações (modelo, views, `destinacoes.css`, templates novos) e mudou o rótulo do menu
+"Previstos" para "Mês". Encaixei sem reverter nada: o CSS das destinações ficou no arquivo
+dela, o grid de quatro cartões respeita `.fixo-grade-quatro` e o tamanho dos números só desce
+para caber. Os templates dela (`previstos.html`, `virar_destinacao.html`,
+`editar_destinacao.html`, `editar_gasto_fixo.html`) não foram tocados.
+
+**Testes:** `manage.py test` rodou os 288. **287 passam e 1 falha, e a falha não é do design:**
+`test_aria_current_marca_apenas_o_link_da_tela_atual` espera o rótulo "Previstos" no link ativo,
+e o menu agora diz "Mês" (mudança da sessão paralela). O teste precisa acompanhar o rótulo novo;
+não mexi nele para não decidir no lugar da outra sessão.
+
+**Falta conferir na vila** a 375px e a 1280px: faixa verde do saldo alinhada à coluna, cartões do
+planejado em quatro colunas no desktop, estados de previstos e a barra das destinações.
+
+## 2026-11-26 — Direção C, "Verde profundo": amostra de design
+
+**Pedido do dono:** melhorar o design do app. A referência inicial era um arquivo do Figma
+("Modern product launch"), que não é acessível por fetch (403, exige sessão); o dono mandou então
+um print de um template de Squarespace ("Kinsley Prep") e o CSS de campo do editor.
+
+**O que foi lido:** o CSS de campo do template confirmou a paleta em HSL (`--lightAccent-hsl:
+27,26%,93%` ≈ `#F2EDE9` de fundo; `--black-hsl: 124,25%,11%` ≈ `#152316` de texto) e a fonte do
+texto (Inter 400, `line-height: 1.4em`). É a mesma família de cor da direção A; o print mostrou o
+que a A não tem: faixa verde profunda no topo, serifa de alto contraste em títulos e números,
+cartões de linha fina com muito ar e etiqueta pequena em caixa alta.
+
+**Arquivos:** `docs-dev/design/amostras/direcao-c.html` (novo: amostra estática, sem rede, com
+navegação, tela inicial, lançamentos e previstos, em 375px e 1280px), `docs-dev/guias/DESIGN.md`
+(nova seção "C — Verde profundo", marcada como proposta sem decisão), `docs-dev/design/referencias/`
+(pasta criada, vazia, para as referências do dono).
+
+**Testes:** validação de estrutura do HTML por parser (`html.parser`): nenhuma tag desbalanceada.
+Nenhum arquivo de `templates/`, `financas/` ou `app.css` foi alterado, então a suíte não foi rodada;
+a linha de base segue em 288 testes.
+
+**Falta conferir na vila** a amostra a 375px e a 1280px, e a decisão do dono sobre aplicar ou não a
+direção C. Se aprovada, a implementação vai em branch própria (`design/direcao-c`), porque a atual
+(`refatoracao/integracao-efi-bank`) tem o plano da Efí em andamento.
+
+## 2026-11-26 — Plano da troca da Pluggy pela API do Efí Bank
+
+**Pedido do dono:** "vamos deixar de utilizar o pluggy integrando com open finance e vamos utilizar
+a api do efi bank"; criada a branch `refatoracao/integracao-efi-bank` e iniciado o planejamento.
+
+**Achados (doc oficial da Efí, conferida em 2026-11-26):**
+- A Efí tem API Pix (saldo, Pix recebidos e enviados), webhooks e extrato de conciliação (CSV por
+  dia, D+1) e API Extratos (CNAB 240). Não há extrato completo em JSON documentado.
+- Toda chamada exige OAuth2 + certificado mTLS **emitido pela própria Efí** (não é e-CNPJ).
+- O webhook também exige mTLS de entrada.
+- **Bloqueio:** o PythonAnywhere não faz certificado de cliente (resposta do suporte), então o app
+  hospedado lá não consegue chamar a Efí nem receber webhook. O desenho pede coletor fora do
+  servidor: GitHub Actions (grátis, atraso ~30 min), VPS própria (paga, tempo real) ou PC do dono
+  (grátis, só com o PC ligado).
+- Tarifa possível de 1,19% em Pix recebido com chave ligada a API/webhook; conferir na conta.
+
+**Arquivos:** `docs-dev/a-codar/04-integracao-efi-bank.md` (novo: plano, fases, mapeamento,
+suposições e o que depende do dono), `PENDENCIAS.md` (P2-24 a P2-27 e a linha da integração
+bancária), `docs-dev/painel.json` (fase "Integração Efí Bank" a fazer e a entrega de hoje).
+
+**Testes:** não se aplica, só documentação; a suíte segue na linha de base de 288.
+
+**Aberto:** P2-24 a P2-26 (conferências, decisões e credenciais, do dono) destravam a P2-27
+(implementação). Nenhum código da Pluggy foi removido ainda; a troca só acontece depois do corte.
+
+Falta conferir na vila.
+
 ## 2026-11-25 — Migrations 0007 e 0008 aplicadas no banco do PC
 
 **Pedido do dono:** "pode seguir", depois de o front responder

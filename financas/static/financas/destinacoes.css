@@ -1,0 +1,161 @@
+/* Destinações: planejado × gasto × resta (2026-11-26).
+   Arquivo separado para não brigar com a revisão visual em andamento no
+   app.css. Usa os tokens de lá; sem filete colorido, gradiente, sombra
+   pesada ou pílula grande (G19). */
+
+.fixo-grade.fixo-grade-quatro {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* O app.css já põe o bloco em duas colunas a partir de 680px; em telas
+   largas os quatro itens cabem numa linha. Abaixo disso, o padrão do app.css
+   (uma ou duas colunas) manda. */
+@media (min-width: 1024px) {
+  .fixo-grade.fixo-grade-quatro {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.destinacoes {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--borda);
+  list-style: none;
+}
+
+.destinacao {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--borda-suave);
+}
+
+.destinacao:last-child {
+  border-bottom: 0;
+}
+
+.destinacao-cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.destinacao-nome {
+  min-width: 0;
+  color: var(--texto);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.destinacao-valor {
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.destinacao-barra {
+  height: 6px;
+  margin: 0.5rem 0 0.375rem;
+  border-radius: var(--raio);
+  background: var(--superficie-suave);
+  overflow: hidden;
+}
+
+.destinacao-preenchimento {
+  display: block;
+  height: 100%;
+  border-radius: var(--raio);
+  background: var(--acento);
+}
+
+.destinacao-preenchimento.estourou {
+  background: var(--negativo);
+}
+
+.destinacao-numeros {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  color: var(--texto-medio);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Seções do Mês: a listagem vem primeiro e o cadastro fica atrás do botão. */
+.secao-mes {
+  margin-top: 1.75rem;
+}
+
+.secao-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.secao-titulo {
+  margin: 0;
+  color: var(--texto);
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.secao-nota {
+  margin: 0.125rem 0 0;
+  color: var(--texto-suave);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.secao-total {
+  margin: 0;
+  color: var(--texto-medio);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.form-novo {
+  margin-top: 0.75rem;
+}
+
+.form-novo > summary {
+  list-style: none;
+}
+
+.form-novo > summary::-webkit-details-marker {
+  display: none;
+}
+
+.form-novo > summary::marker {
+  content: "";
+}
+
+.form-novo > summary.acao {
+  color: var(--acento);
+}
+
+.form-novo[open] > summary.acao {
+  color: var(--texto);
+}
+
+.form-novo .formulario-rapido {
+  margin-top: 0.5rem;
+}
+
+.cadastros {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* Relatório ganha ícone no menu "Mais" do celular. */
+.mais-menu a {
+  gap: 0.5rem;
+}

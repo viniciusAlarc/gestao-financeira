@@ -189,13 +189,20 @@ class TelaInicialTests(BaseFinancas):
     def test_inicio_sem_dados_mostra_saldo_inicial_e_zeros(self):
         resposta = self._abrir()
         self.assertEqual(resposta.status_code, 200)
-        for rotulo in ["Saldo", "Gasto do mês", "Previsto em aberto"]:
+        for rotulo in [
+            "Saldo",
+            "Entradas",
+            "Livre no mês",
+            "Falta pagar",
+            "Gasto realizado",
+            "Para onde foi",
+        ]:
             self.assertContains(resposta, rotulo)
         # a fixture já tem 1 conta com saldo inicial de 100,00
         self.assertContains(resposta, "R$ 100,00")
-        # Decisão de 2026-11-22: o bloco "Fixo do mês" acrescentou entra fixo,
-        # sai fixo e sobra fixa; com a tela sem dado, os três são R$ 0,00.
-        self.assertContains(resposta, "R$ 0,00", count=5)
+        # Sem dado, o planejado, o gasto, o previsto e as destinações são zero.
+        corpo = resposta.content.decode()
+        self.assertGreaterEqual(corpo.count("R$ 0,00"), 6)
 
     def test_saldo_consolida_todas_as_contas(self):
         Conta.objects.create(nome="Banco", saldo_inicial=Decimal("25.00"))
@@ -375,7 +382,7 @@ class LancamentoRapidoTests(BaseFinancas):
         mes_passado = hoje.replace(day=1) - timedelta(days=1)
         self.lancar(TipoValor.DESPESA, "999.00", data=mes_passado)
         resposta = self._abrir()
-        self.assertContains(resposta, "Total de despesas do mês")
+        self.assertContains(resposta, "Gasto realizado")
         self.assertContains(resposta, "-R$ 30,00")
         self.assertContains(resposta, "R$ 50,00")
         self.assertNotContains(resposta, "999,00")

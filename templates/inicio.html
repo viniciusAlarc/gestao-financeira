@@ -11,43 +11,90 @@
   </div>
 </header>
 
+{% if not tem_dados %}
+<section class="bloco primeiros-passos" aria-label="Primeiros passos">
+  <h2 class="rotulo-bloco">Primeiros passos</h2>
+  <ol class="lista-passos">
+    <li>Confira sua conta em <a href="{% url 'financas:contas' %}">Contas</a> e suas categorias em <a href="{% url 'financas:categorias' %}">Categorias</a>.</li>
+    <li>Planeje o mês em <a href="{% url 'financas:previstos' %}">Mês</a>.</li>
+    <li>Lance o primeiro gasto em <a href="{% url 'financas:lancamentos' %}">Lançamentos</a>.</li>
+  </ol>
+</section>
+{% endif %}
+
 <section class="saldo" aria-label="Saldo das contas">
   <h2 class="rotulo-bloco">Saldo das contas</h2>
   <p class="saldo-numero {% if saldo < 0 %}numero-saldo-negativo{% else %}numero-saldo-positivo{% endif %}">{{ saldo|dinheiro }}</p>
   <p class="nota">Soma de todas as contas, calculada a cada leitura.</p>
 </section>
 
-<section class="fixo" aria-label="Fixo do mês">
-  <div class="fixo-cabecalho">
-    <h2 class="rotulo-bloco">Fixo do mês <span class="tag">combinado</span></h2>
-    <p class="nota">O que entra e o que sai sem depender do dia a dia.</p>
-  </div>
-  <dl class="fixo-grade">
-    <div class="fixo-item">
-      <dt class="fixo-rotulo">Entra fixo</dt>
-      <dd class="fixo-valor{% if entra_fixo %} positivo{% endif %}">{{ entra_fixo|dinheiro }}</dd>
-    </div>
-    <div class="fixo-item">
-      <dt class="fixo-rotulo">Sai fixo</dt>
-      <dd class="fixo-valor">{% if sai_fixo %}−{{ sai_fixo|dinheiro }}{% else %}{{ sai_fixo|dinheiro }}{% endif %}</dd>
-    </div>
-    <div class="fixo-item">
-      <dt class="fixo-rotulo">Sobra fixa</dt>
-      <dd class="fixo-valor{% if sobra_fixa < 0 %} alerta{% elif sobra_fixa > 0 %} positivo{% endif %}">{{ sobra_fixa|dinheiro }}</dd>
-    </div>
-  </dl>
-</section>
+<div class="inicio-grade">
+  <div class="inicio-principal">
+    <section class="bloco" aria-label="Livre no mês">
+      <h2 class="rotulo-bloco">Livre no mês</h2>
+      <p class="valor-grande{% if livre < 0 %} alerta{% endif %}">{{ livre|dinheiro }}</p>
+      <p class="nota">Entradas {{ entradas_planejadas|dinheiro }} − gastos fixos {{ compromissos_planejados|dinheiro }} − gastos variáveis {{ destinacoes_planejadas|dinheiro }}.</p>
+      <p class="nota">É o que ainda está livre para o resto do mês.</p>
+    </section>
 
-<div class="resumo-grade">
-  <section class="bloco" aria-label="Gasto do mês">
-    <h2 class="rotulo-bloco">Gasto do mês <span class="tag">realizado</span></h2>
-    <p class="valor-grande">{{ gasto_mes|dinheiro }}</p>
-    <p class="nota">O que já saiu, incluindo os fixos pagos. Não somar com o fixo.</p>
-  </section>
-  <section class="bloco" aria-label="Previsto em aberto">
-    <h2 class="rotulo-bloco">Previsto em aberto <span class="tag">só despesas</span></h2>
-    <p class="valor-grande">{{ previsto_aberto|dinheiro }}</p>
-    <p class="nota">Contas de despesa ainda abertas neste mês.</p>
-  </section>
+    <div class="resumo-linhas">
+      <a class="resumo-linha" href="{% url 'financas:previstos' %}">
+        <span class="resumo-linha-texto">
+          <span class="resumo-linha-rotulo">Falta pagar</span>
+          <span class="resumo-linha-meta">
+            {% if qtd_aberta %}{{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}{% if proximas_contas %} · {{ proximas_contas.0.descricao }} vence {{ proximas_contas.0.vencimento|date:"d/m" }}{% endif %}{% else %}Nada em aberto neste mês{% endif %}
+          </span>
+        </span>
+        <span class="resumo-linha-valor">{{ previsto_aberto|dinheiro }}</span>
+        <span class="resumo-linha-seta" aria-hidden="true">→</span>
+      </a>
+      <a class="resumo-linha" href="{% url 'financas:lancamentos' %}">
+        <span class="resumo-linha-texto">
+          <span class="resumo-linha-rotulo">Gasto realizado</span>
+          <span class="resumo-linha-meta">Tudo o que já saiu no mês</span>
+        </span>
+        <span class="resumo-linha-valor">{{ gasto_mes|dinheiro }}</span>
+        <span class="resumo-linha-seta" aria-hidden="true">→</span>
+      </a>
+    </div>
+
+    <section class="bloco" aria-label="Para onde foi">
+      <h2 class="rotulo-bloco">Para onde foi <span class="tag">no mês</span></h2>
+      {% if top_categorias %}
+      <ul class="categoria-preview">
+        {% for item in top_categorias %}
+        <li>
+          <span class="categoria-preview-nome">{{ item.categoria__nome }}</span>
+          <span class="categoria-preview-valor">{{ item.percentual|porcentagem }} · {{ item.total|dinheiro }}</span>
+          <span class="categoria-preview-barra" aria-hidden="true"><span style="width: {{ item.percentual }}%"></span></span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="nota"><a href="{% url 'financas:relatorio' %}">Ver o relatório completo →</a></p>
+      {% else %}
+      <p class="vazio">Nenhum gasto neste mês. <a href="{% url 'financas:lancamentos' %}">Lance o primeiro</a>.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="inicio-lado" aria-label="Próximas contas">
+    <section class="bloco">
+      <h2 class="rotulo-bloco">Falta pagar <span class="tag">próximas</span></h2>
+      {% if proximas_contas %}
+      <ul class="contas-preview">
+        {% for conta in proximas_contas %}
+        <li>
+          <span class="conta-preview-nome">{{ conta.descricao }}</span>
+          <span class="conta-preview-valor">{{ conta.valor|dinheiro }}</span>
+          <span class="conta-preview-data">vence {{ conta.vencimento|date:"d/m" }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="nota"><a href="{% url 'financas:previstos' %}">Ver o mês completo →</a></p>
+      {% else %}
+      <p class="vazio">Nada em aberto neste mês.</p>
+      {% endif %}
+    </section>
+  </aside>
 </div>
 {% endblock %}

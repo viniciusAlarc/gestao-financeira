@@ -29,5 +29,14 @@
   <button type="submit" class="botao-primario">Salvar</button>
 </form>
 
-<p class="voltar"><a href="{% url 'financas:previstos' %}">Voltar para gastos previstos</a></p>
+<div class="movimento-acoes">
+  {% if gasto.ativo %}
+  <form method="post" action="{% url 'financas:desativar_gasto_fixo' gasto.pk %}" onsubmit="return confirm('Desativar {{ gasto.descricao|escapejs }}? O gasto fixo aberto deste mês será removido.');">
+    {% csrf_token %}
+    <button type="submit" class="acao">Desativar</button>
+  </form>
+  {% endif %}
+</div>
+
+<p class="voltar"><a href="{% url 'financas:previstos' %}">Voltar para o mês</a></p>
 {% endblock %}

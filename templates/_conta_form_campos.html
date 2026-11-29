@@ -1,0 +1,22 @@
+{% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+<label for="{{ form.nome.id_for_label }}">{{ form.nome.label }}</label>
+{{ form.nome }}
+{% if form.nome.errors %}<p class="erro" id="{{ form.nome.auto_id }}_error" role="alert">{{ form.nome.errors|join:" " }}</p>{% endif %}
+<label for="{{ form.tipo.id_for_label }}">{{ form.tipo.label }}</label>
+{{ form.tipo }}
+{% if form.tipo.errors %}<p class="erro" id="{{ form.tipo.auto_id }}_error" role="alert">{{ form.tipo.errors|join:" " }}</p>{% endif %}
+<label for="{{ form.saldo_inicial.id_for_label }}">{{ form.saldo_inicial.label }}</label>
+{{ form.saldo_inicial }}
+{% if form.saldo_inicial.help_text %}<p class="ajuda">{{ form.saldo_inicial.help_text }}</p>{% endif %}
+{% if form.saldo_inicial.errors %}<p class="erro" id="{{ form.saldo_inicial.auto_id }}_error" role="alert">{{ form.saldo_inicial.errors|join:" " }}</p>{% endif %}
+<label class="campo-checkbox" for="{{ form.ativa.id_for_label }}">
+  {{ form.ativa }}
+  <span>{{ form.ativa.label }}</span>
+</label>
+{% if form.ativa.errors %}<p class="erro" id="{{ form.ativa.auto_id }}_error" role="alert">{{ form.ativa.errors|join:" " }}</p>{% endif %}
+<label class="campo-checkbox" for="{{ form.padrao.id_for_label }}">
+  {{ form.padrao }}
+  <span>{{ form.padrao.label }}</span>
+</label>
+{% if form.padrao.help_text %}<p class="ajuda">{{ form.padrao.help_text }}</p>{% endif %}
+{% if form.padrao.errors %}<p class="erro" id="{{ form.padrao.auto_id }}_error" role="alert">{{ form.padrao.errors|join:" " }}</p>{% endif %}
