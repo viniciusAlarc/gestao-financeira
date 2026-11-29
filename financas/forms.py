@@ -476,7 +476,7 @@ class PrevistoForm(forms.ModelForm):
 
 
 class TarefaForm(forms.ModelForm):
-    """Título e dias da tarefa; o dono vem da sessão, nunca do formulário.
+    """Título e dias da tarefa; o dono vem do perfil visto, nunca do formulário.
 
     Os dias chegam como lista de strings do CheckboxSelectMultiple e são
     gravados em ordem ISO, sem separador ("12345"). Pelo menos um dia é

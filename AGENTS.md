@@ -53,8 +53,7 @@ em número, lançamentos em duas colunas no desktop e previstos com os estados P
 Vence hoje. A proposta e a alternativa B ficam em `docs-dev/guias/DESIGN.md`; falta conferir no
 celular (P3-16) e o self-host da fonte Fraunces (P4-9). As migrations 0007 (rotina) e 0008
 (entrada fixa) foram aplicadas no banco do PC em 2026-11-25; no servidor, continuam pendentes
-(P2-22 e P2-23). A suíte tem 486 testes, com 5 falhas na importação Efí em andamento; a rotina
-está verde. O lançamento
+(P2-22 e P2-23). A suíte tem 490 testes, todos verdes. O lançamento
 rápido aceita uma descrição opcional (2026-11-08), que a lista usa no lugar do nome da categoria. Em
 2026-11-17 o app foi publicado no **PythonAnywhere, plano gratuito**, em
 `https://viniciusapps.pythonanywhere.com` (commit `3c71e26`); a conta, as categorias e os gastos
@@ -80,7 +79,10 @@ neutros no calendário e a seção "Outros dias" para editar; a migration 0011 f
 A **F6** fechou a verificação de código e testes em 29/11 (foco dos `summary` e o corte de
 680–719px do Lançamentos corrigidos); a revisão do celular no mesmo dia tirou o Relatório da barra
 (ele mora no "Mais", com ícone) e desceu o FAB para `z-index: 5`, abaixo do menu; falta a
-conferência visual no celular (P3-13/P3-16). No mesmo dia começou a **integração com o Efí Bank**
+conferência visual no celular (P3-13/P3-16). Também em 29/11 a rotina passou a ser gerenciável dos
+dois lados: o usuário técnico da importação (Efí, Pluggy) saiu do seletor de perfis, e qualquer
+perfil real cria, edita, exclui e marca tarefa na rotina do outro. No mesmo dia começou a
+**integração com o Efí Bank**
 (substitui a
 Pluggy): as Fases 1 e 2 estão prontas (cliente `financas/efi_api.py`, importador
 `importacao_efi.py`, comando `importar_efi`, origem `efi` na migration 0010, endpoint

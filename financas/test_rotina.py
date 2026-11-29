@@ -1,9 +1,9 @@
 """Rotina diária (2026-11-22): tarefas por pessoa, check que reinicia todo dia
 e escrita na rotina do outro perfil.
 
-Desde 2026-11-29 qualquer perfil real (quem tem senha utilizável) cria, edita,
-exclui e marca tarefa em qualquer rotina; o usuário técnico da importação não
-é perfil. Dado inventado; nenhum banco real é aberto.
+Desde 2026-11-29 qualquer perfil real (ativo e fora dos usuários técnicos) cria,
+edita, exclui e marca tarefa em qualquer rotina; o usuário técnico da importação
+não é perfil. Dado inventado; nenhum banco real é aberto.
 """
 
 from datetime import timedelta
@@ -133,6 +133,16 @@ class PerfisReaisTests(BaseRotina):
         self.criar_tecnico()
         resposta = self.client.get(self.url_rotina())
         self.assertNotContains(resposta, "Efí")
+
+    def test_pessoa_real_sem_senha_utilizavel_continua_no_seletor(self):
+        """A Kethlen foi criada ativa e sem senha (P3-9); ela é gente, não técnico."""
+        kethlen = get_user_model().objects.create(
+            username="Kethlen", first_name="Kethlen"
+        )
+        resposta = self.client.get(self.url_rotina())
+        self.assertContains(resposta, "Kethlen")
+        resposta = self.client.get(self.url_rotina(kethlen))
+        self.assertEqual(resposta.status_code, 200)
 
     def test_rotina_de_usuario_tecnico_responde_404(self):
         tecnico = self.criar_tecnico()
@@ -295,6 +305,12 @@ class GerenciarTarefasTests(BaseRotina):
         self.assertEqual(self.tarefa.titulo, "Tomar dois copos de água")
 
     def test_editar_tarefa_do_outro_e_voltar_para_a_rotina_dela(self):
+        resposta = self.client.get(
+            reverse("financas:editar_tarefa", args=[self.tarefa_dela.pk])
+        )
+        self.assertContains(
+            resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
+        )
         resposta = self.client.post(
             reverse("financas:editar_tarefa", args=[self.tarefa_dela.pk]),
             {

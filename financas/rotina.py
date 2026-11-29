@@ -22,7 +22,13 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from .importacao_efi import USUARIO_TECNICO as USUARIO_TECNICO_EFI
+from .importacao_pluggy import USUARIO_TECNICO as USUARIO_TECNICO_PLUGGY
 from .models import ConclusaoTarefa, Tarefa
+
+# Usernames que assinam importação e nunca são pessoas. O "Inter" é legado do
+# importador removido em 2026-11-09; os outros dois vêm da fonte dos importadores.
+USUARIOS_TECNICOS = {USUARIO_TECNICO_EFI, USUARIO_TECNICO_PLUGGY, "Inter"}
 
 NENHUMA = 0
 PARCIAL = 1
@@ -84,16 +90,17 @@ class DetalheDoDia:
 def perfis_reais():
     """Pessoas que entram no app, na ordem do seletor de perfis.
 
-    O usuário técnico das importações (Efí, Pluggy) nasce com senha
-    inutilizável porque só assina o lançamento e nunca faz login. Filtrar por
-    isso tira ele das rotinas sem depender do nome: quem tem senha utilizável
-    é gente.
+    O usuário técnico das importações (Efí, Pluggy e o antigo Inter) só assina
+    o lançamento e nunca faz login, então fica fora pelo username. O critério
+    não pode ser a senha: a conta real da Kethlen foi criada ativa e ainda está
+    sem senha (P3-9), e precisa aparecer para o dono gerenciar a rotina dela.
     """
     Usuario = get_user_model()
-    pessoas = Usuario.objects.filter(is_active=True).order_by(
-        "first_name", "username"
+    return list(
+        Usuario.objects.filter(is_active=True)
+        .exclude(username__in=USUARIOS_TECNICOS)
+        .order_by("first_name", "username")
     )
-    return [pessoa for pessoa in pessoas if pessoa.has_usable_password()]
 
 
 def _data_local(momento) -> date:

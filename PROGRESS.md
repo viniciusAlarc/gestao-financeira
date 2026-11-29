@@ -3,6 +3,55 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-11-29 — Correção: a Kethlen voltou ao seletor de perfis
+
+**Sintoma:** a aba Rotina mostrava só "Minhas"; a rotina da Kethlen sumiu do seletor.
+
+**Causa:** a `perfis_reais()` da rotina compartilhada (29/11) usava "tem senha utilizável" como
+critério de pessoa real. A conta da Kethlen (id 2) foi criada ativa, mas ainda está sem senha
+(P3-9), então caía no mesmo filtro do usuário técnico da importação.
+
+**Correção:** `perfis_reais()` agora exclui os usernames técnicos conhecidos (`Efí`, `Pluggy` e o
+legado `Inter`, com os dois primeiros vindos das constantes dos importadores) e lista todo usuário
+ativo. A senha não decide mais quem é pessoa. Teste novo: conta ativa sem senha aparece no seletor
+e abre a rotina dela.
+
+**Testes:** 82 verdes na rotina (81 + 1); a suíte global segue a da outra sessão.
+
+**Falta conferir na vila:** abrir a Rotina e confirmar "Kethlen" no seletor (P3-13).
+
+## 2026-11-29 — Rotina compartilhada: só perfis reais e escrita dos dois lados
+
+**Pedido do dono:** a aba Rotina estava trazendo usuários de serviço (como o Efí) e deveria trazer
+só pessoas reais; além disso, poder criar rotina para a Kethlen e ela para ele, não apenas ver.
+
+**Decisão do dono (29/11):** na rotina do outro perfil fica permitido criar, editar, excluir e
+marcar o check — a rotina inteira é gerenciável dos dois lados.
+
+**Mudou:**
+- `financas/rotina.py`: `perfis_reais()` exclui os usernames técnicos dos importadores (Efí,
+  Pluggy e o antigo Inter) e lista os demais perfis ativos. O critério não usa a senha porque a
+  conta real da Kethlen está ativa e ainda sem senha (P3-9), e ela precisa aparecer.
+- `financas/views.py`: o seletor e `?perfil=` só aceitam perfil real (o resto responde 404); a
+  criação grava o `dono` no perfil visto; concluir, desfazer, editar e excluir valem para tarefa de
+  qualquer perfil real e voltam para a rotina do dono dela. O modo somente leitura saiu.
+- `templates/rotina.html`: formulário, check e Editar aparecem também na rotina do outro; o aviso
+  agora diz "Você está na rotina de <nome>."; a aba ativa segue o perfil visto.
+- `templates/editar_tarefa.html`: o "Voltar para a rotina" leva à rotina do dono da tarefa.
+- `app.css`: CSS morto do `check-leitura` removido; `base.html` vai a `app.css?v=2026-11-29c`.
+- `financas/test_rotina.py`: os testes de somente leitura e dos 404 nas ações do outro viraram
+  testes de criação, check, edição e exclusão do outro perfil; 4 testes novos de perfil real,
+  entre eles o que mantém a pessoa sem senha utilizável (a Kethlen) no seletor.
+- `financas/test_dias_da_tarefa.py`: o "Outros dias" do outro perfil agora tem o Editar.
+
+**Testes:** a rotina tem 82 verdes (24 dos dias + 26 do histórico + 31 da lista/check + 1 da
+Kethlen sem senha). A suíte inteira fechou em **490 testes, todos verdes**; as 5 falhas antigas de
+`test_importacao_efi` foram resolvidas pela outra sessão durante a rodada, e nenhuma falha nova
+apareceu.
+
+**Falta conferir na vila:** criar tarefa, marcar o check e editar na rotina do outro perfil no
+celular (P3-13); aplicar a 0011 no servidor (P2-31).
+
 ## 2026-11-29 — Rotina: dias da semana por tarefa e seção "Outros dias"
 
 **Pedido do dono:** ao criar a tarefa, escolher os dias em que ela deve ser executada (ex.: segunda
@@ -33,9 +82,10 @@ no fim de semana sem porta de edição.
 **Limite conhecido:** mudar os dias de uma tarefa recalcula o calendário dos dias passados; não há
 retrato congelado por dia.
 
-**Testes:** **486 testes**, com os 78 da rotina verdes (462 + 24; a linha de base foi rodada
-antes). A suíte inteira teve 5 falhas em `test_importacao_efi`, da integração Efí em andamento em
-outra sessão, sem relação com a rotina; registrado aqui e não piorado.
+**Testes:** 24 novos, todos verdes; a rotina tem 81 verdes no estado atual (24 dos dias da tarefa,
+26 do histórico e 31 da lista/check, 3 dos quais a outra sessão somou). A suíte global, medida em
+486, teve 5 falhas em `test_importacao_efi`, da integração Efí em andamento em outra sessão, sem
+relação com a rotina; registrado aqui e não piorado.
 
 **Falta conferir na vila:** aplicar a 0011 no servidor (P2-31) e conferir no celular os chips de
 dias, a seção "Outros dias" e o calendário sem os dias fora da tarefa (P3-13).
@@ -70,9 +120,12 @@ inteira está em 486 OK.
 **Falta conferir na vila:** ver no Início se o saldo da conta `efi_bank` está em 121,33 (se estiver
 maior, o saldo inicial da conta não é 0,00). O corte real é no servidor (P2-30).
 
-**Próximo:** corte no servidor: publicar na `main`, puxar no PythonAnywhere, aplicar as migrations,
-criar a conta `efi_bank` no admin de lá, definir `EFI_CONTA` e `EFI_DATA_CORTE` no `.env` do
-servidor e disparar o coletor.
+**Publicação (29/11):** commit `d8aaf31` na `main` e a branch `refatoracao/integracao-efi-bank`
+publicada; nada de segredo entrou no repositório.
+
+**Próximo:** corte no servidor: puxar a `main` no PythonAnywhere, aplicar as migrations, criar a
+conta `efi_bank` no admin de lá, definir `EFI_CONTA` e `EFI_DATA_CORTE` no `.env` do servidor e
+disparar o coletor.
 
 ## 2026-11-29 — Credencial de homologação do Efí validada
 

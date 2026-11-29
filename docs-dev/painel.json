@@ -21,7 +21,7 @@
     {
       "data": "2026-11-29",
       "o_que": "Rotina: dias da semana por tarefa e seção \"Outros dias\"",
-      "como": "Tarefa.dias_semana (migration 0011 aplicada no PC em 29/11, default 0123456), checkboxes de segunda a domingo no cadastro e na edição, lista de hoje só com as tarefas do dia e seção recolhida \"Outros dias\" com os dias e o Editar, calendário e detalhe contando só os dias da tarefa (dia fora fica sem-tarefas); 24 testes novos e os 78 da rotina verdes; a suíte inteira tem 5 falhas em test_importacao_efi (Efí em andamento, outra sessão); falta a 0011 no servidor (P2-31) e conferir no celular (P3-13)"
+      "como": "Tarefa.dias_semana (migration 0011 aplicada no PC em 29/11, default 0123456), checkboxes de segunda a domingo no cadastro e na edição, lista de hoje só com as tarefas do dia e seção recolhida \"Outros dias\" com os dias e o Editar, calendário e detalhe contando só os dias da tarefa (dia fora fica sem-tarefas); 24 testes novos e os 81 da rotina verdes no estado atual; a suíte inteira tem 5 falhas em test_importacao_efi (Efí em andamento, outra sessão); falta a 0011 no servidor (P2-31) e conferir no celular (P3-13)"
     },
     {
       "data": "2026-11-29",

@@ -14,7 +14,6 @@ from itertools import groupby
 from operator import attrgetter
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.management import call_command
 from django.db import transaction
@@ -1160,9 +1159,10 @@ def relatorio(request):
     )
 
 
-# Rotina diária (2026-11-22): cada login tem as suas tarefas; o outro perfil
-# entra só para consultar. O check é por dia (`ConclusaoTarefa`), então a mesma
-# lista reaparece em aberto à meia-noite sem perder o histórico.
+# Rotina diária (2026-11-22): cada login tem as suas tarefas; os perfis reais
+# desde 2026-11-29 criam e gerenciam a rotina um do outro. O check é por dia
+# (`ConclusaoTarefa`), então a mesma lista reaparece em aberto à meia-noite sem
+# perder o histórico.
 
 
 def _nome_de_perfil(usuario):
@@ -1186,8 +1186,8 @@ def rotina(request):
     `?perfil=<id>` abre a rotina da outra pessoa; desde 2026-11-29 os dois
     perfis reais criam, editam, excluem e marcam tarefa na rotina um do
     outro, então não existe mais o modo somente leitura. Usuário técnico da
-    importação (Efí, Pluggy) não é perfil: não aparece no seletor e a rotina
-    dele responde 404 (G9).
+    importação (Efí, Pluggy e o antigo Inter) não é perfil: não aparece no
+    seletor e a rotina dele responde 404 (G9).
     O histórico (2026-11-27) usa `?mes=AAAA-MM` para o calendário e
     `?dia=AAAA-MM-DD` para o detalhe do dia; o dia manda no mês exibido e o
     perfil visto é preservado nos links. Desde 2026-11-29 a lista de hoje e o
@@ -1348,7 +1348,11 @@ def editar_tarefa(request, pk):
     return render(
         request,
         "editar_tarefa.html",
-        {"form": form, "tarefa": tarefa},
+        {
+            "form": form,
+            "tarefa": tarefa,
+            "url_voltar": _url_da_rotina(request.user, tarefa.dono),
+        },
     )
 
 
