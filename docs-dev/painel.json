@@ -13,11 +13,16 @@
       { "nome": "Integração Pluggy", "estado": "feito" },
       { "nome": "Publicação (PythonAnywhere)", "estado": "feito" },
       { "nome": "Gasto fixo e gasto variável (separação)", "estado": "feito" },
-      { "nome": "Integração Efí Bank (substitui a Pluggy)", "estado": "andamento" },
+      { "nome": "Integração Efí Bank (substitui a Pluggy)", "estado": "feito" },
       { "nome": "Reestruturação de UX (F1 a F6)", "estado": "feito" }
     ]
   },
   "entregas": [
+    {
+      "data": "2026-11-29",
+      "o_que": "Efí no servidor: corte concluído e Pluggy removida",
+      "como": "deploy da main com as migrations 0007 a 0011, conta efi_bank com 0,00, EFI_CONTA e EFI_DATA_CORTE no .env do servidor e workflow manual importando 1 Pix real; saldo de 121,33 conferido pelo dono; o cliente, importador, comando, testes, workflow e endpoint da Pluggy foram apagados, as regras por descrição migraram para importacao_efi.py e Origem.PLUGGY ficou no modelo com o histórico (G3); suíte em 423 OK; falta o agendamento confiável do GitHub (P2-32)"
+    },
     {
       "data": "2026-11-29",
       "o_que": "Rotina: dias da semana por tarefa e seção \"Outros dias\"",

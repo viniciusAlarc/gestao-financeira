@@ -23,12 +23,12 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from .importacao_efi import USUARIO_TECNICO as USUARIO_TECNICO_EFI
-from .importacao_pluggy import USUARIO_TECNICO as USUARIO_TECNICO_PLUGGY
 from .models import ConclusaoTarefa, Tarefa
 
-# Usernames que assinam importação e nunca são pessoas. O "Inter" é legado do
-# importador removido em 2026-11-09; os outros dois vêm da fonte dos importadores.
-USUARIOS_TECNICOS = {USUARIO_TECNICO_EFI, USUARIO_TECNICO_PLUGGY, "Inter"}
+# Usernames que assinam importação e nunca são pessoas. O "Pluggy" e o "Inter"
+# são históricos (movimentos importados antes da troca de 2026-11-29); o "Efí"
+# é o atual.
+USUARIOS_TECNICOS = {USUARIO_TECNICO_EFI, "Pluggy", "Inter"}
 
 NENHUMA = 0
 PARCIAL = 1

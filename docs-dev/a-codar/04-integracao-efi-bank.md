@@ -1,9 +1,9 @@
 # Integração Efí Bank no lugar da Pluggy — plano
 
-> Escrito em 2026-11-26, na branch `refatoracao/integracao-efi-bank`. Estado:
-> **Fase 1 implementada em 2026-11-28** (faltam as Fases 2 a 4). As decisões de produto e de
-> conta foram fechadas pelo dono em 2026-11-28 (seção 11); a lista do que está aberto continua no
-> `PENDENCIAS.md` (G6). Este documento é o lugar da decisão fechada e ainda não codada (G7).
+> Escrito em 2026-11-26, na branch `refatoracao/integracao-efi-bank`. Estado: **Fases 0 a 5
+> concluídas em 2026-11-29** (a Fase 6, webhook em tempo real, é opcional e só valeria na opção B).
+> As decisões de produto e de conta foram fechadas pelo dono em 2026-11-28 (seção 11); a lista do
+> que está aberto continua no `PENDENCIAS.md` (G6), hoje só o agendamento confiável (P2-32).
 
 ## 1. O pedido
 
@@ -167,28 +167,29 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 - ⏳ Dado de teste ponta a ponta: depende de um Pix na conta de homologação (exige operação de
   escrita, que o dono não quer fazer) ou do corte com o histórico real (Fase 4).
 
-### Fase 4 — Corte (👤 + 💻) — **em andamento em 2026-11-29**
+### Fase 4 — Corte (👤 + 💻) — **concluída em 2026-11-29**
 
-- ✅ Conta `efi_bank` criada e padrão no PC; a conta antiga (Itaú) foi desativada.
+- ✅ Conta `efi_bank` criada e padrão no PC e no servidor; a conta antiga foi desativada no PC.
 - ✅ `EFI_DATA_CORTE`: a importação pula o que é anterior ao dia do corte. Sem isso, a rotina de 7
   dias reimportaria os dias anteriores, que já estão no saldo inicial, e o saldo dobraria. A data
   é lida do ambiente pelo comando e pelo endpoint.
-- ✅ Certificado de produção em `~/.config/efi/` (PEM, `600`) e no secret
-  `EFI_CERT_P12_BASE64`; workflow em `EFI_AMBIENTE=producao`; migration 0010 aplicada no PC.
-- ⏳ `Client_Id`/`Client_Secret` de produção no `.env` (trocar o par de homologação) e nos secrets
-  `EFI_CLIENT_ID`/`EFI_CLIENT_SECRET` do GitHub.
-- ✅ Saldo inicial do dia do corte: 0,00 no ensaio do PC (a conta tinha só o Pix do dia).
+- ✅ Certificado e `Client_Id`/`Client_Secret` de produção no `.env` e nos secrets do GitHub;
+  workflow em `EFI_AMBIENTE=producao`; migrations 0007 a 0011 aplicadas no servidor no deploy.
+- ✅ Saldo inicial do dia do corte: 0,00 (a conta tinha só o Pix do dia).
 - ✅ Ensaio no PC em 29/11: dry-run apontou 1 Pix, a importação real criou 1 e a segunda execução
   pulou 1 (idempotência).
-- **Verificação:** saldo do app confere com `GET /v2/gn/saldo/` no dia seguinte.
-- **Onde:** o app usado pelo casal está no PythonAnywhere, com banco próprio. O corte de verdade
-  acontece no servidor (P2-30); o PC serve de ensaio com o mesmo código.
+- ✅ Corte no servidor em 29/11: conta `efi_bank` criada com 0,00, `EFI_CONTA` e `EFI_DATA_CORTE` no
+  `.env`, workflow disparado por `workflow_dispatch` e 1 Pix importado.
+- ✅ **Verificação do dono em 29/11:** o saldo do app ficou em 121,33, igual à conta do Efí.
 
-### Fase 5 — Remoção da Pluggy (💻)
+### Fase 5 — Remoção da Pluggy (💻) — **concluída em 2026-11-29**
 
-- Apagar cliente, importador, comando, testes, workflow, endpoint e variáveis.
-- **Decisão embutida:** `Origem.PLUGGY` **fica** no modelo, como `INTER`, porque os movimentos
+- ✅ Apagados o cliente, o importador, o comando, os dois arquivos de teste, o workflow e o
+  endpoint da Pluggy; as regras por descrição migraram para `importacao_efi.py`; a rotina mantém
+  `Pluggy` e `Inter` fora do seletor de perfis como usernames históricos.
+- ✅ **Decisão embutida:** `Origem.PLUGGY` **fica** no modelo, como `INTER`, porque os movimentos
   importados existem. Nada de apagar histórico (G3).
+- ⏳ Ação do dono: remover `PLUGGY_*` e `IMPORT_CONTA` do `.env` do servidor (não são mais lidas).
 
 ### Fase 6 — Tempo real (opcional, só na opção B)
 
@@ -248,7 +249,8 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 | Conta do dono tem menu API e certificado | Painel da Efí | Conferido: MEI, menu API presente (2026-11-28) |
 | `requests` lê `.p12` direto | Doc de credenciais (o exemplo Python usa PEM) | Conferido: exige conversão para PEM |
 | Parâmetro de página na requisição de `/v2/pix` | Doc oficial | **Não documentado**; o cliente lê uma página e o comando consulta dia a dia |
-| Envelope e paginação de `/v2/gn/pix/enviados` | Doc oficial | **Não conferido**; o cliente aceita `{"pix": [...]}` e a lista crua; a Fase 3 confirma |
+| Envelope e paginação de `/v2/gn/pix/enviados` | Doc oficial | **Não conferido**; o cliente aceita `{"pix": [...]}` e a lista crua; a conta de produção não teve Pix enviado até 29/11 |
+| Agendamento do GitHub dispara a cada 30 minutos | GitHub Actions | **Não confirmado**: nenhuma execução agendada em 7 horas em 29/11; só o `workflow_dispatch` rodou (P2-32) |
 | Status de devolução além de `DEVOLVIDO` | Doc oficial | **Não conferido**; `EM_PROCESSAMENTO` e `NAO_REALIZADO` ficam fora e aparecem no relatório |
 
 ## 10. Fontes

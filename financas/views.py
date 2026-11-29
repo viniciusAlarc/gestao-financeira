@@ -9,13 +9,11 @@ import os
 import secrets
 from datetime import date, timedelta
 from decimal import Decimal
-from io import StringIO
 from itertools import groupby
 from operator import attrgetter
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.management import call_command
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q, Sum
 from django.http import Http404, JsonResponse
@@ -1367,41 +1365,6 @@ def excluir_tarefa(request, pk):
     tarefa.delete()
     messages.success(request, f"Tarefa excluída: {titulo}")
     return redirect(_url_da_rotina(request.user, dono))
-
-
-@csrf_exempt
-@require_POST
-def importar_pluggy_tarefa(request):
-    """Dispara o `importar_pluggy` para a rotina do GitHub Actions.
-
-    O chamador é um cron, não uma pessoa: a autenticação é o token do header
-    `X-Import-Token`, comparado com `IMPORT_TOKEN` do ambiente. A conta de
-    destino vem de `IMPORT_CONTA`. Sem login e sem CSRF, porque não há sessão.
-    """
-    token = os.getenv("IMPORT_TOKEN", "").strip()
-    recebido = request.headers.get("X-Import-Token", "").strip()
-    if not token or not secrets.compare_digest(token, recebido):
-        return JsonResponse({"erro": "não autorizado"}, status=403)
-
-    conta = os.getenv("IMPORT_CONTA", "").strip()
-    if not conta:
-        return JsonResponse({"erro": "IMPORT_CONTA não configurada"}, status=500)
-
-    # A rotina é incremental: a Pluggy relê os últimos 4 a 7 dias, então pedir
-    # 7 dias basta e evita reprocessar todo o histórico a cada execução.
-    desde = (timezone.localdate() - timedelta(days=7)).isoformat()
-    saida = StringIO()
-    try:
-        call_command(
-            "importar_pluggy",
-            conta=conta,
-            desde=desde,
-            stdout=saida,
-            stderr=saida,
-        )
-    except Exception as erro:
-        return JsonResponse({"erro": str(erro)}, status=500)
-    return JsonResponse({"ok": True, "resumo": saida.getvalue()})
 
 
 @csrf_exempt

@@ -52,8 +52,8 @@ implementada: paleta de papel e verde, serifa nos títulos, cinco abas + "Mais" 
 em número, lançamentos em duas colunas no desktop e previstos com os estados Pago, Atrasado e
 Vence hoje. A proposta e a alternativa B ficam em `docs-dev/guias/DESIGN.md`; falta conferir no
 celular (P3-16) e o self-host da fonte Fraunces (P4-9). As migrations 0007 (rotina) e 0008
-(entrada fixa) foram aplicadas no banco do PC em 2026-11-25; no servidor, continuam pendentes
-(P2-22 e P2-23). A suíte tem 490 testes, todos verdes. O lançamento
+(entrada fixa) foram aplicadas no banco do PC em 2026-11-25 e, com as 0009 a 0011, no servidor no
+deploy de 2026-11-29. A suíte tem 423 testes, todos verdes. O lançamento
 rápido aceita uma descrição opcional (2026-11-08), que a lista usa no lugar do nome da categoria. Em
 2026-11-17 o app foi publicado no **PythonAnywhere, plano gratuito**, em
 `https://viniciusapps.pythonanywhere.com` (commit `3c71e26`); a conta, as categorias e os gastos
@@ -64,7 +64,7 @@ está em andamento (P3-9 encerrada em 2026-11-20). Em 2026-11-26 o app separou *
 por categoria, sem data e sem check): `Destinacao` e `PlanoDestinacao` (migration 0009), aba
 **Mês** com os blocos de gastos fixos, gastos variáveis e entradas, e início com **Planejado do
 mês** (entradas − gasto fixo − gasto variável = livre). A direção **C, "Verde profundo"**, foi
-aplicada no mesmo dia. A 0009 está aplicada no PC (27/11) e falta no servidor (P2-28); os 6
+aplicada no mesmo dia. A 0009 está aplicada no PC (27/11) e no servidor (29/11); os 6
 gastos fixos escolhidos pelo dono foram convertidos em 27/11 em 4 gastos variáveis por categoria
 (Moradia, Pets, Transporte e Saúde), e o fluxo "Virar destinação" foi removido a pedido do dono;
 novos gastos variáveis são criados pelo formulário da aba Mês. Em 2026-11-28 entraram a **F1, a
@@ -75,21 +75,22 @@ por categoria), o novo Mês (ordem da equação, um único "+" e grupos por urg�
 Lançamentos (lista primeiro, formulário no "+" e ações na edição), a tela de Contas e o menu
 Ajustes; a Rotina ficou com a lista primeiro e o calendário ganhou cores mais vivas com contraste
 AA. Em 29/11 a tarefa da rotina ganhou os dias da semana (ex.: seg a sex), com os dias fora dela
-neutros no calendário e a seção "Outros dias" para editar; a migration 0011 foi aplicada no PC.
+neutros no calendário e a seção "Outros dias" para editar; a migration 0011 foi aplicada no PC e
+no servidor em 29/11.
 A **F6** fechou a verificação de código e testes em 29/11 (foco dos `summary` e o corte de
 680–719px do Lançamentos corrigidos); a revisão do celular no mesmo dia tirou o Relatório da barra
 (ele mora no "Mais", com ícone) e desceu o FAB para `z-index: 5`, abaixo do menu; falta a
 conferência visual no celular (P3-13/P3-16). Também em 29/11 a rotina passou a ser gerenciável dos
 dois lados: o usuário técnico da importação (Efí, Pluggy) saiu do seletor de perfis, e qualquer
-perfil real cria, edita, exclui e marca tarefa na rotina do outro. No mesmo dia começou a
+perfil real cria, edita, exclui e marca tarefa na rotina do outro. No mesmo dia entrou a
 **integração com o Efí Bank**
-(substitui a
-Pluggy): as Fases 1 e 2 estão prontas (cliente `financas/efi_api.py`, importador
+(substitui a Pluggy): as Fases 1 a 5 estão concluídas (cliente `financas/efi_api.py`, importador
 `importacao_efi.py`, comando `importar_efi`, origem `efi` na migration 0010, endpoint
-`POST /tarefas/importar-efi/` e coletor `scripts/efi_coletor.py`, com 89 testes), e as Fases 3 a 5
-seguem no `docs-dev/a-codar/04-integracao-efi-bank.md`; a credencial de homologação foi validada em
-29/11 (token e leitura), e faltam aplicar a 0010 (P2-29) e ativar a coleta no servidor (P2-30). O
-que foi feito fica em `PROGRESS.md`; o que está aberto, em `PENDENCIAS.md`.
+`POST /tarefas/importar-efi/`, coletor `scripts/efi_coletor.py`, corte no PC e no servidor com 1
+Pix real e saldo de 121,33 conferido pelo dono, e a remoção do cliente, importador, comando,
+testes e workflow da Pluggy). O histórico importado pela Pluggy fica no banco (G3), e o plano
+segue em `docs-dev/a-codar/04-integracao-efi-bank.md`; o agendamento do GitHub ainda não é
+confiável (P2-32). O que foi feito fica em `PROGRESS.md`; o que está aberto, em `PENDENCIAS.md`.
 
 ## Documentos de referência — consultar antes de implementar
 
@@ -112,19 +113,19 @@ que foi feito fica em `PROGRESS.md`; o que está aberto, em `PENDENCIAS.md`.
    e `client_secret` vivem só no `.env`, que o `.gitignore` bloqueia. Não imprimir valor em
    terminal, log, print ou resposta: referenciar o nome da variável.
 2. **Dado financeiro é dado pessoal.** Extrato, saldo e transação não vão para serviço externo,
-   IA de terceiro ou web sem decisão explícita do dono (G20). **Decisão do dono em 2026-11-09:** a
-   Pluggy (Open Finance) é o provedor escolhido, em modo pessoal gratuito, somente leitura.
+   IA de terceiro ou web sem decisão explícita do dono (G20). **Decisão do dono em 2026-11-29:** a
+   integração usa a **API Pix do Efí**, somente leitura (a Pluggy foi removida). Na coleta, o dado
+   passa em memória pelo runner do GitHub Actions, com a decisão registrada no documento 04.
    **O assistente (DeepSeek, Claude) lê e escreve o código, nunca o dado real:** não abrir
    `db.sqlite3`, extrato, `.env` nem dump do banco, nem colar dado real em teste (decisão do dono,
    2026-11-01). Teste usa dado inventado.
 3. **Ação irreversível espera o dono (G3).** Baixar e ativar certificado, criar integração no
    Internet Banking, conectar conta no provedor de Open Finance, mexer em servidor ou em banco:
    mostrar o comando e o efeito, e esperar o "pode".
-4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos da Pluggy e do Efí seguem a
-   documentação oficial (`docs.pluggy.ai` e `dev.efipay.com.br`); rota ou campo fora da doc oficial
-   é retrabalho, não iniciativa.
+4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos do Efí seguem a documentação
+   oficial (`dev.efipay.com.br`); rota ou campo fora da doc oficial é retrabalho, não iniciativa.
 5. **Testes (G4).** Rodar `.venv/bin/python manage.py test` antes e depois de mexer no modelo.
-   Linha de base em 2026-11-03: 62 testes; em 2026-11-29 a suíte está em 462, todos passando.
+   Linha de base em 2026-11-03: 62 testes; em 2026-11-29 a suíte está em 423, todos passando.
 6. **Idioma:** conversa e documentação em pt-BR; código, nome de lib e termo técnico no original.
 7. **Texto de interface:** só a primeira letra maiúscula ("Gastos previstos", não "Gastos Previstos").
 
@@ -144,21 +145,20 @@ Nunca escrever chave no código (G13).
 
 ### Integração com o banco (fase 7)
 
-O caminho é o **Pluggy em modo pessoal gratuito** (Meu Pluggy + conector 200), decidido em
-2026-11-09. O cliente (`financas/pluggy_api.py`), o importador (`importacao_pluggy.py`) e o comando
-`importar_pluggy` estão escritos e testados. As credenciais da Demo App e o item do MeuPluggy estão
-no `.env` do servidor; dry-run, importação real, idempotência e fuso foram validados em 2026-11-18
-(P2-13 fechado). A categorização com as 23 categorias da Pluggy e a recategorização do histórico
-foram concluídas em 2026-11-19 (P2-15 fechado). A rotina automática (P2-21) está validada e roda
-duas vezes por dia. **A
-`api.pluggy.ai` está na allowlist de saída do plano grátis**, então a importação pode rodar no
-servidor; o `requests` aplica o proxy da conta automaticamente.
+O caminho é o **Efí Bank pela API Pix**; a Pluggy foi removida em 2026-11-29. O PythonAnywhere não
+faz certificado de cliente (mTLS), então o app **não chama a Efí**: o coletor
+`scripts/efi_coletor.py` roda no GitHub Actions (a cada 30 minutos e sob demanda), autentica com o
+certificado e as credenciais dos secrets, lê os Pix recebidos e enviados e POSTa em
+`POST /tarefas/importar-efi/`. O cliente (`financas/efi_api.py`), o importador
+(`importacao_efi.py`) e o comando `importar_efi` estão testados. A conta de destino vem de
+`EFI_CONTA`, a data mínima da importação de `EFI_DATA_CORTE` e o token do endpoint de `IMPORT_TOKEN`.
 
-### Importação (fase 7)
+### Importação
 
-O comando `importar_pluggy` (com `--dry-run`) está no projeto. A idempotência é por
-`Movimento.id_externo`, com o id da transação da Pluggy. A migration 0006 (novo valor `pluggy` em
-`Movimento.origem`) está aplicada no banco real, no PC e no servidor (P2-16 fechado em 2026-11-20).
+O comando `importar_efi` (com `--dry-run` e `--conferir-saldo`) lê a Efí dia a dia e grava
+`Movimento` com `origem=efi`. A idempotência é por `Movimento.id_externo` (`endToEndId`/`rtrId`).
+O histórico importado pela Pluggy fica no banco: `Origem.PLUGGY` continua no modelo, como `INTER`.
+O agendamento do GitHub ainda não é confiável (P2-32); até resolver, rodar o workflow à mão.
 
 ## Onde este projeto roda (desenvolvimento no WSL; produção no PythonAnywhere)
 
@@ -168,7 +168,8 @@ O comando `importar_pluggy` (com `--dry-run`) está no projeto. A idempotência 
 - **Produção (decidida em 2026-11-17):** PythonAnywhere, plano Beginner gratuito, em
   `https://viniciusapps.pythonanywhere.com`. Passo a passo em
   `docs-dev/a-codar/03-deploy-pythonanywhere.md`. O plano grátis expira todo mês e não tem backup
-  automático; a API da Pluggy está na allowlist.
+  automático. A coleta do Efí roda no GitHub Actions (o PythonAnywhere não faz mTLS); o servidor
+  só recebe o POST do coletor.
 - O `.venv` é de Linux: comando de Python no desenvolvimento é `.venv/bin/python ...`.
 - O `.venv` foi criado sem pip (o WSL não tem o pacote `python3-venv`). Instalar dependência:
   `pip3 --python .venv/bin/python install -r requirements.txt`.

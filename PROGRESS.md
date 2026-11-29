@@ -90,6 +90,29 @@ relação com a rotina; registrado aqui e não piorado.
 **Falta conferir na vila:** aplicar a 0011 no servidor (P2-31) e conferir no celular os chips de
 dias, a seção "Outros dias" e o calendário sem os dias fora da tarefa (P3-13).
 
+## 2026-11-29 — Fase 5: Pluggy removida e coleta do Efí ativa no servidor
+
+**Pedido do dono:** seguir com a remoção definitiva, para usar o app sem os valores atrasados da
+Pluggy.
+
+**Mudou:**
+- Apagados `financas/pluggy_api.py`, `importacao_pluggy.py`, `importar_pluggy`, os dois arquivos de
+  teste da Pluggy e `.github/workflows/importar-pluggy.yml`; removidos o endpoint
+  `/tarefas/importar-pluggy/` e a rota. As regras por descrição migraram para `importacao_efi.py`;
+  `rotina.py` mantém "Pluggy" e "Inter" como usernames históricos fora do seletor de perfis.
+- `Origem.PLUGGY` fica no modelo; os movimentos importados pela Pluggy não foram tocados (G3).
+- `.env.example` sem as variáveis da Pluggy; `docs-dev/guias/OPERACAO.md` e o guia de deploy
+  atualizados para a coleta do Efí.
+
+**Corte no servidor (29/11):** deploy da `main`, migrations 0007 a 0011, conta `efi_bank` com
+0,00, `EFI_CONTA` e `EFI_DATA_CORTE` no `.env` do servidor; o workflow manual importou 1 Pix. O
+dono conferiu o saldo de 121,33 no app.
+
+**Abertura:** o agendamento do GitHub não disparou nenhuma execução automática em 7 horas; a
+coleta por `workflow_dispatch` funciona (P2-32).
+
+**Testes:** os testes da Pluggy saíram; a suíte inteira está em **423 OK**.
+
 ## 2026-11-29 — Corte do Efí: data mínima de importação e credencial de produção
 
 **Pedido do dono:** "pode" para a migration 0010 e para o corte, com o saldo de 121,33.
@@ -117,8 +140,8 @@ endpoint passaram a ler `EFI_DATA_CORTE` e pularam os dados inventados de 26/11 
 dos testes da Efí agora limpa a variável, e os 89 testes dos dois módulos voltaram a passar; a suíte
 inteira está em 486 OK.
 
-**Falta conferir na vila:** ver no Início se o saldo da conta `efi_bank` está em 121,33 (se estiver
-maior, o saldo inicial da conta não é 0,00). O corte real é no servidor (P2-30).
+**Conferido na vila pelo usuário em 29/11:** o saldo da conta `efi_bank` ficou em 121,33 no app,
+igual ao Efí. O corte real foi feito no servidor no mesmo dia.
 
 **Publicação (29/11):** commit `d8aaf31` na `main` e a branch `refatoracao/integracao-efi-bank`
 publicada; nada de segredo entrou no repositório.

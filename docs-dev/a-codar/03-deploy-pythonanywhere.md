@@ -180,20 +180,20 @@ E **Reload** na aba Web. O PythonAnywhere não recarrega sozinho.
 
 ## Importação automática (GitHub Actions)
 
-O endpoint `POST /tarefas/importar-pluggy/` dispara o `importar_pluggy` para a conta de
-`IMPORT_CONTA`, limitado aos últimos 7 dias (a Pluggy relê 4 a 7 dias; o `id_externo` evita
-duplicata). Ele exige o header `X-Import-Token` igual a `IMPORT_TOKEN` do `.env`. O workflow
-`.github/workflows/importar-pluggy.yml` roda duas vezes por dia (10:00 e 19:00 UTC, 07:00 e 16:00
-em Brasília) e pode ser disparado à mão em **Actions → Importar Pluggy → Run workflow**.
+O app no PythonAnywhere não fala com o Efí (sem certificado de cliente). O coletor
+`scripts/efi_coletor.py`, no workflow `.github/workflows/importar-efi.yml`, roda a cada 30 minutos
+(e também por `workflow_dispatch`), lê os Pix recebidos e enviados da conta de produção e POSTa em
+`POST /tarefas/importar-efi/`. O endpoint exige o header `X-Import-Token` igual a `IMPORT_TOKEN` e
+grava na conta de `EFI_CONTA`, pulando o que for anterior a `EFI_DATA_CORTE`.
 
-- No `.env` do servidor: `IMPORT_TOKEN` (valor aleatório, não versionado) e `IMPORT_CONTA` (nome
-  exato da conta no app).
-- No GitHub: **Settings → Secrets and variables → Actions** → novo secret `IMPORT_TOKEN` com o
-  mesmo valor.
-- O MeuPluggy atualiza a cada 24h; rodar mais de uma vez por dia não traz dados novos.
+- No `.env` do servidor: `IMPORT_TOKEN`, `EFI_CONTA` e `EFI_DATA_CORTE`.
+- No GitHub: secrets `IMPORT_TOKEN`, `EFI_CLIENT_ID`, `EFI_CLIENT_SECRET` e `EFI_CERT_P12_BASE64`
+  (certificado de produção em base64) e, se o `.p12` tiver senha, `EFI_CERT_SENHA`.
+- O agendamento do GitHub é melhor esforço e pode atrasar ou não disparar (P2-32). Para forçar,
+  **Actions → Importar Efí → Run workflow**.
 
-O endpoint responde `403` sem o token e `500` se a conta não estiver configurada. O comando é
-idempotente: os movimentos já importados são pulados.
+O endpoint responde `403` sem o token e `500` se a conta não estiver configurada. A importação é
+idempotente pelo `endToEndId`/`rtrId`.
 
 ## Backup (obrigatório a partir de agora)
 
@@ -207,8 +207,8 @@ agendada; a rotina é manual.
 
 ## O que este documento não decide
 
-- A saída do plano grátis: só quando a Pluggy (fase 7) for usada no servidor ou quando a renovação
-  mensal incomodar. As alternativas estão no dossiê D6 (`02-decisao-d6-onde-roda.md`).
+- A saída do plano grátis: só quando a renovação mensal incomodar. As alternativas estão no dossiê
+  D6 (`02-decisao-d6-onde-roda.md`).
 
 ## O que ainda depende do dono
 

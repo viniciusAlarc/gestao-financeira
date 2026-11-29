@@ -17,8 +17,7 @@ Mapeamento decidido no plano `docs-dev/a-codar/04-integracao-efi-bank.md`
 - descrição: `infoPagador` no recebido e o nome do favorecido no enviado,
   truncada em 120.
 - categoria: a Efí não manda categoria; usamos `Não categorizado` com as regras
-  por descrição que já existem (importadas do importador da Pluggy). Quando a
-  Pluggy sair na Fase 5, essas regras migram para cá.
+  por descrição do projeto (as mesmas que a Pluggy usava).
 - autoria: usuário técnico `Efí`, sem senha utilizável e sem privilégio.
 - origem: `Movimento.Origem.EFI`.
 
@@ -38,10 +37,17 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
-from .importacao_pluggy import CATEGORIA_PADRAO, REGRAS_DESCRICAO
 from .models import Categoria, Movimento, TipoValor
 
 USUARIO_TECNICO = "Efí"
+CATEGORIA_PADRAO = "Não categorizado"
+# Regras por descrição, comparadas sem acento e em minúsculas. A categoria só é
+# usada se existir no app com o tipo do movimento.
+REGRAS_DESCRICAO = (
+    (("ifood", "rappi", "uber eats"), "Alimentação", True),
+    (("darf", "receita federal"), "Impostos", True),
+    (("transferencia entre contas", "ted"), "Transferência", False),
+)
 FUSO_LOCAL = ZoneInfo("America/Sao_Paulo")
 TAMANHO_MAXIMO_DESCRICAO = 120
 STATUS_ENVIO_QUE_ENTRA = {"REALIZADO"}

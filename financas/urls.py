@@ -70,11 +70,6 @@ urlpatterns = [
         name="excluir_tarefa",
     ),
     path(
-        "tarefas/importar-pluggy/",
-        views.importar_pluggy_tarefa,
-        name="importar_pluggy_tarefa",
-    ),
-    path(
         "tarefas/importar-efi/",
         views.importar_efi_tarefa,
         name="importar_efi_tarefa",

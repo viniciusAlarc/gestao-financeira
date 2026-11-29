@@ -12,9 +12,9 @@ o parâmetro de página na requisição (conferida em 2026-11-28), então uma ja
 longa poderia devolver mais de uma página e a importação perderia lançamento. Um
 dia de conta pessoal cabe em uma página.
 
-Sem `--desde` e `--ate`, o período é os últimos 7 dias (hoje incluído), como na
-rotina da Pluggy. `--conferir-saldo` compara o saldo do Efí com o saldo calculado
-pelo app, sem gravar nada.
+Sem `--desde` e `--ate`, o período é os últimos 7 dias (hoje incluído).
+`--conferir-saldo` compara o saldo do Efí com o saldo calculado pelo app, sem
+gravar nada.
 
 Sai com código 1 quando algum Pix é recusado (erro), mesmo que os demais tenham
 sido importados.
