@@ -73,11 +73,14 @@ class BotaoLancarTests(BaseNavegacao):
 class CelularTests(BaseNavegacao):
     """Regressões da revisão no celular (2026-11-29)."""
 
-    def test_relatorio_do_topo_fica_fora_da_barra_e_no_mais_com_icone(self):
+    def test_relatorio_do_topo_fica_fora_da_barra_e_no_mais_sem_icone(self):
         corpo = self.corpo("inicio")
-        # O link de desktop carrega nav-completo; o Relatório do "Mais" tem ícone.
+        # O link de desktop carrega nav-completo; o Relatório do "Mais" é só texto.
         self.assertIn('class="nav-completo"', corpo)
-        self.assertIn('id="i-relatorio"', corpo)
+        self.assertIn(
+            f'<a href="{reverse("financas:relatorio")}">Relatório</a>', corpo
+        )
+        self.assertNotIn("i-relatorio", corpo)
         css = (
             Path(settings.BASE_DIR)
             / "financas"

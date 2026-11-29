@@ -60,6 +60,35 @@ class BaseInicio(TestCase):
         )
 
 
+class SaldoContasAtivasTests(BaseInicio):
+    """Decisão do dono em 2026-11-29: o saldo do Início soma só contas ativas."""
+
+    def test_saldo_ignora_conta_desativada(self):
+        antiga = Conta.objects.create(
+            nome="Antiga",
+            tipo=Conta.Tipo.CORRENTE,
+            saldo_inicial=Decimal("500.00"),
+            ativa=False,
+        )
+        Movimento.objects.create(
+            data=timezone.localdate(),
+            valor=Decimal("50.00"),
+            tipo=TipoValor.DESPESA,
+            conta=antiga,
+            categoria=self.categoria,
+            criado_por=self.usuario,
+        )
+
+        resposta = self.abrir()
+
+        self.assertEqual(resposta.context["saldo"], Decimal("100.00"))
+
+    def test_saldo_soma_conta_ativa(self):
+        self.lancar(self.categoria, "20.00")
+
+        self.assertEqual(self.abrir().context["saldo"], Decimal("80.00"))
+
+
 class ContaDoLivreTests(BaseInicio):
     def test_livre_mostra_entradas_menos_fixos_menos_variaveis(self):
         receita = Categoria.objects.create(

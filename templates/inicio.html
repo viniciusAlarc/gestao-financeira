@@ -25,7 +25,11 @@
 <section class="saldo" aria-label="Saldo das contas">
   <h2 class="rotulo-bloco">Saldo das contas</h2>
   <p class="saldo-numero {% if saldo < 0 %}numero-saldo-negativo{% else %}numero-saldo-positivo{% endif %}">{{ saldo|dinheiro }}</p>
-  <p class="nota">Soma de todas as contas, calculada a cada leitura.</p>
+  <p class="nota">Soma das contas ativas, calculada a cada leitura.</p>
+  <form method="post" action="{% url 'financas:atualizar_efi' %}">
+    {% csrf_token %}
+    <button type="submit" class="botao-secundario">Atualizar agora</button>
+  </form>
 </section>
 
 <div class="inicio-grade">

@@ -3,6 +3,24 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-11-29 — Celular: Relatório do "Mais" sem ícone
+
+**Pedido do dono:** no celular o Relatório está sempre nos três pontinhos, então o ícone não faz
+sentido.
+
+**Mudou:**
+- `templates/base.html`: o link "Relatório" do menu "Mais" ficou só texto, e o símbolo
+  `i-relatorio` do sprite foi removido (não era usado em mais lugar nenhum).
+- `financas/test_navegacao.py`: o teste do celular passou a conferir o link do "Mais" sem o ícone
+  e a ausência do símbolo.
+- `AGENTS.md`: o estado do Relatório no "Mais" ficou sem ícone.
+- `PENDENCIAS.md`: a P3-16 deixou de pedir a conferência do ícone.
+
+**Testes:** a suíte inteira fechou em **423 testes, todos verdes** (a outra sessão removeu os
+testes da Pluggy no mesmo dia, no commit `ebc3d7d`; a contagem de 490 é anterior a isso).
+
+**Falta conferir na vila:** abrir o "Mais" no celular e confirmar "Relatório" sem ícone (P3-16).
+
 ## 2026-11-29 — Correção: a Kethlen voltou ao seletor de perfis
 
 **Sintoma:** a aba Rotina mostrava só "Minhas"; a rotina da Kethlen sumiu do seletor.
@@ -89,6 +107,27 @@ relação com a rotina; registrado aqui e não piorado.
 
 **Falta conferir na vila:** aplicar a 0011 no servidor (P2-31) e conferir no celular os chips de
 dias, a seção "Outros dias" e o calendário sem os dias fora da tarefa (P3-13).
+
+## 2026-11-29 — Botão "Atualizar agora", saldo só com contas ativas e agendamento fora
+
+**Pedido do dono:** trocar a atualização automática de 30 em 30 minutos por um botão no app, e
+somar no saldo somente as contas ativas.
+
+**Mudou:**
+- `financas/views.py` (`atualizar_efi`, `inicio`): o botão pede ao GitHub para rodar o workflow do
+  coletor (token em `GITHUB_TOKEN`, permissão só de Actions neste repositório); o saldo do Início
+  passou a somar só `Conta.ativa=True`, no saldo inicial e nos movimentos.
+- `financas/urls.py` e `templates/inicio.html`: rota `atualizar-efi/` e o botão "Atualizar agora"
+  na seção do saldo, com o aviso de que os lançamentos chegam em até um minuto.
+- `.github/workflows/importar-efi.yml`: o `schedule` saiu; a coleta roda pelo botão ou à mão.
+- `.env.example`: `GITHUB_TOKEN`.
+- 7 testes novos (5 do botão em `financas/test_atualizar_efi.py` e 2 do saldo em
+  `financas/test_inicio.py`).
+
+**Testes:** 7 novos; a suíte inteira roda nesta entrega.
+
+**Falta conferir na vila:** criar o token fino do GitHub e colocá-lo no `.env` do servidor;
+publicar e fazer o Reload. O saldo da conta antiga (desativada) sai do total.
 
 ## 2026-11-29 — Fase 5: Pluggy removida e coleta do Efí ativa no servidor
 

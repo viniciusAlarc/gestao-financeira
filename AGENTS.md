@@ -79,7 +79,7 @@ neutros no calendário e a seção "Outros dias" para editar; a migration 0011 f
 no servidor em 29/11.
 A **F6** fechou a verificação de código e testes em 29/11 (foco dos `summary` e o corte de
 680–719px do Lançamentos corrigidos); a revisão do celular no mesmo dia tirou o Relatório da barra
-(ele mora no "Mais", com ícone) e desceu o FAB para `z-index: 5`, abaixo do menu; falta a
+(ele mora no "Mais", sem ícone) e desceu o FAB para `z-index: 5`, abaixo do menu; falta a
 conferência visual no celular (P3-13/P3-16). Também em 29/11 a rotina passou a ser gerenciável dos
 dois lados: o usuário técnico da importação (Efí, Pluggy) saiu do seletor de perfis, e qualquer
 perfil real cria, edita, exclui e marca tarefa na rotina do outro. No mesmo dia entrou a
@@ -89,8 +89,10 @@ perfil real cria, edita, exclui e marca tarefa na rotina do outro. No mesmo dia 
 `POST /tarefas/importar-efi/`, coletor `scripts/efi_coletor.py`, corte no PC e no servidor com 1
 Pix real e saldo de 121,33 conferido pelo dono, e a remoção do cliente, importador, comando,
 testes e workflow da Pluggy). O histórico importado pela Pluggy fica no banco (G3), e o plano
-segue em `docs-dev/a-codar/04-integracao-efi-bank.md`; o agendamento do GitHub ainda não é
-confiável (P2-32). O que foi feito fica em `PROGRESS.md`; o que está aberto, em `PENDENCIAS.md`.
+segue em `docs-dev/a-codar/04-integracao-efi-bank.md`; a coleta é disparada pelo botão "Atualizar
+agora" no app (o agendamento de 30 minutos saiu). O saldo do Início soma só as contas ativas
+(decisão do dono em 29/11). O que foi feito fica em `PROGRESS.md`; o que está aberto, em
+`PENDENCIAS.md`.
 
 ## Documentos de referência — consultar antes de implementar
 
@@ -147,8 +149,9 @@ Nunca escrever chave no código (G13).
 
 O caminho é o **Efí Bank pela API Pix**; a Pluggy foi removida em 2026-11-29. O PythonAnywhere não
 faz certificado de cliente (mTLS), então o app **não chama a Efí**: o coletor
-`scripts/efi_coletor.py` roda no GitHub Actions (a cada 30 minutos e sob demanda), autentica com o
-certificado e as credenciais dos secrets, lê os Pix recebidos e enviados e POSTa em
+`scripts/efi_coletor.py` roda no GitHub Actions (pelo botão "Atualizar agora" no app ou à mão na
+aba Actions), autentica com o certificado e as credenciais dos secrets, lê os Pix recebidos e
+enviados e POSTa em
 `POST /tarefas/importar-efi/`. O cliente (`financas/efi_api.py`), o importador
 (`importacao_efi.py`) e o comando `importar_efi` estão testados. A conta de destino vem de
 `EFI_CONTA`, a data mínima da importação de `EFI_DATA_CORTE` e o token do endpoint de `IMPORT_TOKEN`.
@@ -158,7 +161,8 @@ certificado e as credenciais dos secrets, lê os Pix recebidos e enviados e POST
 O comando `importar_efi` (com `--dry-run` e `--conferir-saldo`) lê a Efí dia a dia e grava
 `Movimento` com `origem=efi`. A idempotência é por `Movimento.id_externo` (`endToEndId`/`rtrId`).
 O histórico importado pela Pluggy fica no banco: `Origem.PLUGGY` continua no modelo, como `INTER`.
-O agendamento do GitHub ainda não é confiável (P2-32); até resolver, rodar o workflow à mão.
+A coleta é disparada pelo botão "Atualizar agora" (`financas/views.py`, `atualizar_efi`), que usa o
+`GITHUB_TOKEN` do `.env` (token fino com Actions: write neste repositório), ou à mão na aba Actions.
 
 ## Onde este projeto roda (desenvolvimento no WSL; produção no PythonAnywhere)
 

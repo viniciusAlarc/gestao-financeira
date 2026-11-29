@@ -1,9 +1,8 @@
 name: Importar Efí
 
 on:
-  schedule:
-    # A cada 30 minutos. O cron do GitHub pode atrasar alguns minutos.
-    - cron: "*/30 * * * *"
+  # A coleta é disparada pelo botão "Atualizar agora" no app ou à mão na aba
+  # Actions. O agendamento do GitHub era irregular (P2-32) e saiu em 2026-11-29.
   workflow_dispatch:
 
 jobs:

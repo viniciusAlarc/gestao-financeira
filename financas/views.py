@@ -12,6 +12,8 @@ from decimal import Decimal
 from itertools import groupby
 from operator import attrgetter
 
+import requests
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -62,6 +64,7 @@ from .rotina import calendario_do_mes, detalhe_do_dia, perfis_reais
 from .templatetags.financas_extra import dinheiro
 
 ZERO = Decimal("0.00")
+REPO_PADRAO = "viniciusAlarc/gestao-financeira"
 
 
 def _mes_de_valor(valor):
@@ -158,7 +161,8 @@ def inicio(request):
     Ordem decidida em 2026-11-28 (F2 da reestruturação de UX): saldo →
     "Livre no mês" (com a conta por extenso) → falta pagar e gasto realizado →
     prévia de "para onde foi". Leituras:
-    - Saldo: todas as contas, pela regra do plano (saldos iniciais + receitas − despesas).
+    - Saldo: só as contas ativas (decisão do dono em 2026-11-29), pela regra do plano
+      (saldos iniciais + receitas − despesas).
     - Livre no mês: entradas previstas − gastos fixos do mês − gastos variáveis
       planejados. Não se soma ao gasto realizado.
     - Gasto realizado: despesas do mês corrente, de todas as contas, menos as
@@ -175,8 +179,13 @@ def inicio(request):
     garantir_previstos_do_mes()
     garantir_planos_do_mes()
 
-    saldo_inicial = Conta.objects.aggregate(total=Sum("saldo_inicial"))["total"] or ZERO
-    totais = Movimento.objects.filter(cancelado=False).aggregate(
+    # Saldo do Início: só contas ativas (decisão do dono em 2026-11-29). A conta
+    # desativada continua no histórico, mas não soma no saldo.
+    saldo_inicial = (
+        Conta.objects.filter(ativa=True).aggregate(total=Sum("saldo_inicial"))["total"]
+        or ZERO
+    )
+    totais = Movimento.objects.filter(cancelado=False, conta__ativa=True).aggregate(
         receitas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
         despesas=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
     )
@@ -1424,3 +1433,58 @@ def importar_efi_tarefa(request):
             ],
         }
     )
+
+
+@login_required
+@require_POST
+def atualizar_efi(request):
+    """Pede ao GitHub para rodar o coletor do Efí e volta para o Início.
+
+    O app no PythonAnywhere não fala com o Efí (sem certificado de cliente),
+    então o botão dispara o workflow que faz a coleta. O token do GitHub fica no
+    `.env` (`GITHUB_TOKEN`), com permissão só de disparar Actions neste
+    repositório. A importação em si chega pelo endpoint `/tarefas/importar-efi/`.
+    """
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    if not token:
+        messages.error(
+            request,
+            "A atualização não está configurada: falta o GITHUB_TOKEN no servidor.",
+        )
+        return redirect("financas:inicio")
+
+    repo = os.getenv("GITHUB_REPO", "").strip() or REPO_PADRAO
+    workflow = os.getenv("GITHUB_WORKFLOW", "").strip() or "importar-efi.yml"
+    ref = os.getenv("GITHUB_REF", "").strip() or "main"
+    url = (
+        f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
+    )
+    try:
+        resposta = requests.post(
+            url,
+            json={"ref": ref},
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            timeout=15,
+        )
+    except requests.RequestException:
+        messages.error(
+            request, "Não foi possível falar com o GitHub agora. Tente de novo."
+        )
+        return redirect("financas:inicio")
+
+    if resposta.status_code not in (201, 204):
+        messages.error(
+            request, f"O GitHub recusou o pedido (HTTP {resposta.status_code})."
+        )
+        return redirect("financas:inicio")
+
+    messages.success(
+        request,
+        "Atualização iniciada. Os lançamentos aparecem em até um minuto; "
+        "recarregue a tela.",
+    )
+    return redirect("financas:inicio")

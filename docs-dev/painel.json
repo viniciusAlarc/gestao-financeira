@@ -20,6 +20,11 @@
   "entregas": [
     {
       "data": "2026-11-29",
+      "o_que": "Botão \"Atualizar agora\", saldo só com contas ativas e fim do agendamento",
+      "como": "view atualizar_efi (login, POST) dispara o workflow pelo GITHUB_TOKEN; botão na seção do saldo do Início com aviso de até um minuto; o saldo do Início soma só Conta.ativa=True (saldo inicial e movimentos); o schedule de 30 min saiu do importar-efi.yml; 7 testes novos (5 do botão, 2 do saldo); falta o token no .env do servidor e o Reload"
+    },
+    {
+      "data": "2026-11-29",
       "o_que": "Efí no servidor: corte concluído e Pluggy removida",
       "como": "deploy da main com as migrations 0007 a 0011, conta efi_bank com 0,00, EFI_CONTA e EFI_DATA_CORTE no .env do servidor e workflow manual importando 1 Pix real; saldo de 121,33 conferido pelo dono; o cliente, importador, comando, testes, workflow e endpoint da Pluggy foram apagados, as regras por descrição migraram para importacao_efi.py e Origem.PLUGGY ficou no modelo com o histórico (G3); suíte em 423 OK; falta o agendamento confiável do GitHub (P2-32)"
     },

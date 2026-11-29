@@ -181,16 +181,18 @@ E **Reload** na aba Web. O PythonAnywhere não recarrega sozinho.
 ## Importação automática (GitHub Actions)
 
 O app no PythonAnywhere não fala com o Efí (sem certificado de cliente). O coletor
-`scripts/efi_coletor.py`, no workflow `.github/workflows/importar-efi.yml`, roda a cada 30 minutos
-(e também por `workflow_dispatch`), lê os Pix recebidos e enviados da conta de produção e POSTa em
-`POST /tarefas/importar-efi/`. O endpoint exige o header `X-Import-Token` igual a `IMPORT_TOKEN` e
-grava na conta de `EFI_CONTA`, pulando o que for anterior a `EFI_DATA_CORTE`.
+`scripts/efi_coletor.py`, no workflow `.github/workflows/importar-efi.yml`, roda quando o botão
+"Atualizar agora" do app pede (via API do GitHub) ou por `workflow_dispatch`, lê os Pix recebidos e
+enviados da conta de produção e POSTa em `POST /tarefas/importar-efi/`. O endpoint exige o header
+`X-Import-Token` igual a `IMPORT_TOKEN` e grava na conta de `EFI_CONTA`, pulando o que for anterior
+a `EFI_DATA_CORTE`.
 
-- No `.env` do servidor: `IMPORT_TOKEN`, `EFI_CONTA` e `EFI_DATA_CORTE`.
+- No `.env` do servidor: `IMPORT_TOKEN`, `EFI_CONTA`, `EFI_DATA_CORTE` e `GITHUB_TOKEN` (token fino
+  do GitHub com Actions: write neste repositório, usado pelo botão).
 - No GitHub: secrets `IMPORT_TOKEN`, `EFI_CLIENT_ID`, `EFI_CLIENT_SECRET` e `EFI_CERT_P12_BASE64`
   (certificado de produção em base64) e, se o `.p12` tiver senha, `EFI_CERT_SENHA`.
-- O agendamento do GitHub é melhor esforço e pode atrasar ou não disparar (P2-32). Para forçar,
-  **Actions → Importar Efí → Run workflow**.
+- O botão "Atualizar agora" fica na seção do saldo do Início e mostra "Atualização iniciada"; os
+  lançamentos chegam em até um minuto. Sem o app, **Actions → Importar Efí → Run workflow**.
 
 O endpoint responde `403` sem o token e `500` se a conta não estiver configurada. A importação é
 idempotente pelo `endToEndId`/`rtrId`.

@@ -3,7 +3,8 @@
 > Escrito em 2026-11-26, na branch `refatoracao/integracao-efi-bank`. Estado: **Fases 0 a 5
 > concluídas em 2026-11-29** (a Fase 6, webhook em tempo real, é opcional e só valeria na opção B).
 > As decisões de produto e de conta foram fechadas pelo dono em 2026-11-28 (seção 11); a lista do
-> que está aberto continua no `PENDENCIAS.md` (G6), hoje só o agendamento confiável (P2-32).
+> que está aberto continua no `PENDENCIAS.md` (G6), hoje as conferências de celular (P3) e a Fase 6
+> opcional.
 
 ## 1. O pedido
 
@@ -148,16 +149,17 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 - `POST /tarefas/importar-efi/` em `financas/views.py`: token `X-Import-Token`
   (o mesmo `IMPORT_TOKEN`), conta de destino em `EFI_CONTA`, corpo JSON com as
   duas listas e resposta `{"ok", "criados", "pulados", "erros"}`.
-- `.github/workflows/importar-efi.yml`: a cada 30 minutos e sob demanda, com o
-  certificado montado a partir de `EFI_CERT_P12_BASE64` (e `EFI_CERT_SENHA`, se
-  houver) e `EFI_AMBIENTE=homologacao` até o corte.
+- `.github/workflows/importar-efi.yml`: sob demanda, com o certificado montado a
+  partir de `EFI_CERT_P12_BASE64` (e `EFI_CERT_SENHA`, se houver) e
+  `EFI_AMBIENTE=homologacao` até o corte.
 - **Verificação:** 21 testes novos (10 do endpoint e 11 do coletor) com dado
   inventado e sem rede, incluindo duas chamadas para a mesma janela sem criar
   movimento repetido; suíte inteira verde.
-- **Limite do schedule:** o GitHub só dispara workflow agendado a partir da
-  branch padrão (`main`). Enquanto a integração estiver na branch
-  `refatoracao/integracao-efi-bank`, a coleta se roda por `workflow_dispatch` ou
-  pelo comando no PC. O repositório é público, então os minutos são gratuitos.
+- **Disparo (29/11):** o botão "Atualizar agora" no app pede ao GitHub para rodar
+  o workflow (token fino em `GITHUB_TOKEN`), e o app mostra "Atualização iniciada".
+  O PythonAnywhere alcança `api.github.com` pela entrada `.github.com` da allowlist
+  do plano grátis. O agendamento de 30 minutos saiu: em 7 horas o cron do GitHub
+  não disparou nenhuma vez.
 
 ### Fase 3 — Homologação ponta a ponta (👤 + 💻) — **parcial em 2026-11-29**
 
@@ -250,7 +252,7 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 | `requests` lê `.p12` direto | Doc de credenciais (o exemplo Python usa PEM) | Conferido: exige conversão para PEM |
 | Parâmetro de página na requisição de `/v2/pix` | Doc oficial | **Não documentado**; o cliente lê uma página e o comando consulta dia a dia |
 | Envelope e paginação de `/v2/gn/pix/enviados` | Doc oficial | **Não conferido**; o cliente aceita `{"pix": [...]}` e a lista crua; a conta de produção não teve Pix enviado até 29/11 |
-| Agendamento do GitHub dispara a cada 30 minutos | GitHub Actions | **Não confirmado**: nenhuma execução agendada em 7 horas em 29/11; só o `workflow_dispatch` rodou (P2-32) |
+| Agendamento do GitHub dispara a cada 30 minutos | GitHub Actions | **Não confiável**: nenhuma execução agendada em 7 horas em 29/11; o `schedule` saiu e a coleta passou a ser pelo botão "Atualizar agora" |
 | Status de devolução além de `DEVOLVIDO` | Doc oficial | **Não conferido**; `EM_PROCESSAMENTO` e `NAO_REALIZADO` ficam fora e aparecem no relatório |
 
 ## 10. Fontes
