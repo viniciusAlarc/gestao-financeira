@@ -124,7 +124,7 @@ somar no saldo somente as contas ativas.
 - 7 testes novos (5 do botão em `financas/test_atualizar_efi.py` e 2 do saldo em
   `financas/test_inicio.py`).
 
-**Testes:** 7 novos; a suíte inteira roda nesta entrega.
+**Testes:** 7 novos; a suíte inteira está em **430 OK**.
 
 **Falta conferir na vila:** criar o token fino do GitHub e colocá-lo no `.env` do servidor;
 publicar e fazer o Reload. O saldo da conta antiga (desativada) sai do total.

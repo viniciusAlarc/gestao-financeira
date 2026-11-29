@@ -21,7 +21,7 @@
     {
       "data": "2026-11-29",
       "o_que": "Botão \"Atualizar agora\", saldo só com contas ativas e fim do agendamento",
-      "como": "view atualizar_efi (login, POST) dispara o workflow pelo GITHUB_TOKEN; botão na seção do saldo do Início com aviso de até um minuto; o saldo do Início soma só Conta.ativa=True (saldo inicial e movimentos); o schedule de 30 min saiu do importar-efi.yml; 7 testes novos (5 do botão, 2 do saldo); falta o token no .env do servidor e o Reload"
+      "como": "view atualizar_efi (login, POST) dispara o workflow pelo GITHUB_TOKEN; botão na seção do saldo do Início com aviso de até um minuto; o saldo do Início soma só Conta.ativa=True (saldo inicial e movimentos); o schedule de 30 min saiu do importar-efi.yml; 7 testes novos (5 do botão, 2 do saldo) e suíte em 430 OK; falta o token no .env do servidor e o Reload"
     },
     {
       "data": "2026-11-29",
