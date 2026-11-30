@@ -19,7 +19,8 @@ existe fechamento por clique fora no HTML puro.
 - `financas/test_navegacao.py`: teste novo (`MenuSuspensoTests`) confere que o script entregue cobre
   os três menus e fecha o `details`.
 
-**Testes:** a suíte inteira fechou em **431 testes, todos verdes**.
+**Testes:** a suíte inteira fechou em **439 testes, todos verdes** (o teste novo desta entrega
+entra nessa contagem).
 
 **Falta conferir na vila:** abrir Ajustes e "Mais" no celular e no computador, clicar fora e
 confirmar que fecham (P3-16).
@@ -150,7 +151,15 @@ dono), a API do Efí não entrega quem mandou; não há como descrever automatic
 - 8 testes novos (6 em `financas/test_categorizar.py` e 2 de descrição padrão no importador); 1
   teste do texto antigo atualizado.
 
-**Testes:** 8 novos; a suíte inteira está em **439 OK**.
+**Ajuste de exibição (30/11):** na lista, a categoria só aparece na linha de baixo quando há
+descrição; sem descrição, o título é a categoria e a meta mostra só "Lançado por". 2 testes novos.
+
+**Pesquisa (30/11):** a consulta individual `GET /v2/pix/:e2eId` também não traz nome nem documento
+do pagador. O **extrato de conciliação** aceita `dadosAdicionais` com `"nome"` para Pix recebido,
+mas é um CSV por dia, com espera e colunas não documentadas; fica como caminho futuro (documento 04,
+seção 12).
+
+**Testes:** 10 novos; a suíte inteira está em **441 OK**.
 
 **Falta conferir na vila:** abrir o Pix de 121,33 em Lançamentos, escolher a categoria e escrever a
 descrição; e conferir no celular (P3-16).

@@ -88,6 +88,27 @@ class ListaPrimeiroTests(BaseLancamentos):
         self.assertIn("Nenhum lançamento neste mês", corpo)
         self.assertIn("novo=1#novo", corpo)
 
+    def test_sem_descricao_nao_repete_a_categoria_na_meta(self):
+        self.lancar()
+
+        corpo = self.abrir().content.decode()
+
+        self.assertIn(
+            '<span class="movimento-descricao">Mercado</span>', corpo
+        )
+        self.assertNotIn("Mercado · Lançado por", corpo)
+        self.assertIn("Lançado por teste", corpo)
+
+    def test_com_descricao_a_meta_mostra_a_categoria(self):
+        movimento = self.lancar()
+        movimento.descricao = "Compra do mês"
+        movimento.save()
+
+        corpo = self.abrir().content.decode()
+
+        self.assertIn("Compra do mês", corpo)
+        self.assertIn("Mercado · Lançado por teste", corpo)
+
 
 class TotalDoGastoRealizadoTests(BaseLancamentos):
     def test_ignora_categoria_fora_do_gasto(self):

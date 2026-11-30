@@ -253,6 +253,7 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 | Parâmetro de página na requisição de `/v2/pix` | Doc oficial | **Não documentado**; o cliente lê uma página e o comando consulta dia a dia |
 | Envelope e paginação de `/v2/gn/pix/enviados` | Doc oficial | **Não conferido**; o cliente aceita `{"pix": [...]}` e a lista crua; a conta de produção não teve Pix enviado até 29/11 |
 | O Pix recebido traz `infoPagador` | Payload real de 29/11 | **Não**: o item veio só com `endToEndId`, `valor`, `chave` e `horario`; a descrição cai em "Pix recebido" e o dono categoriza na tela de detalhe |
+| Extrato de conciliação traz o nome do pagador | Doc oficial | Conferido: `dadosAdicionais` com `"nome"` para pixRecebido; colunas e formato do CSV não documentados |
 | Agendamento do GitHub dispara a cada 30 minutos | GitHub Actions | **Não confiável**: nenhuma execução agendada em 7 horas em 29/11; o `schedule` saiu e a coleta passou a ser pelo botão "Atualizar agora" |
 | Status de devolução além de `DEVOLVIDO` | Doc oficial | **Não conferido**; `EM_PROCESSAMENTO` e `NAO_REALIZADO` ficam fora e aparecem no relatório |
 
@@ -280,3 +281,20 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
   são apagadas.
 - ✅ Fase 0 verificada em 2026-11-29: token e leitura de homologação funcionando, sem imprimir
   segredo.
+
+## 12. Dados do pagador — pesquisa de 2026-11-30
+
+O Pix recebido no payload real veio só com `endToEndId`, `valor`, `chave` e `horario`: sem
+`infoPagador` e sem o nome do pagador. A consulta individual (`GET /v2/pix/:e2eId`) também não
+traz nome nem documento; no máximo o código do banco do pagador.
+
+O **extrato de conciliação** é o único caminho documentado para o nome: ele aceita
+`dadosAdicionais` com `"nome"` para Pix recebido e `"nome"`/`"documento"` para Pix enviado por
+chave. Limites: é um CSV por dia (a data precisa ser anterior à corrente), o processamento leva em
+média 30 segundos e a doc não detalha as colunas (há um PDF à parte). A API Extratos (CNAB 240)
+pode trazer mais, mas o conteúdo não está documentado.
+
+Se o dono quiser o nome do pagador nas transferências, o caminho é: pedir os escopos
+`gn.reports.write`/`gn.reports.read` na aplicação, gerar o extrato no coletor (uma vez por dia) e
+casar por `endToEndId` para completar a descrição. Fica como fase futura, depois do uso diário
+estabilizado.
