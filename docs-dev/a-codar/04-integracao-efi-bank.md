@@ -104,7 +104,7 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 | `valor` | `valor` | string → `Decimal`, sempre positivo |
 | `horario` (recebido) / `horario.liquidacao` (enviado) | `data` | converter para `America/Sao_Paulo` e truncar (lição do fuso da Pluggy) |
 | `infoPagador` / nome do favorecido | `descricao` | truncada em 120; sem pagador, "Pix recebido"/"Pix enviado" |
-| — | `categoria` | `Não categorizado` + as regras por descrição que já existem; a Efí não manda categoria |
+| — | `categoria` | Recebido usa a categoria ativa de receita cujo nome começa com "Pix recebid" quando ela existe; senão, `Não categorizado` com as regras por descrição. O enviado não usa essa categoria. A Efí não manda categoria |
 | — | `criado_por` | usuário técnico `Efí` |
 | — | `origem` | `efi` (novo valor; `pluggy` e `inter` ficam no histórico) |
 
@@ -287,6 +287,15 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 O Pix recebido no payload real veio só com `endToEndId`, `valor`, `chave` e `horario`: sem
 `infoPagador` e sem o nome do pagador. A consulta individual (`GET /v2/pix/:e2eId`) também não
 traz nome nem documento; no máximo o código do banco do pagador.
+
+**Por que o enviado traz o favorecido e o recebido não.** O enviado vem de
+`GET /v2/gn/pix/enviados`, endpoint do próprio Efí, que guarda `favorecido` (nome, CPF, banco,
+agência e conta) porque o Efí iniciou o pagamento. O recebido vem de `GET /v2/pix`, o dado do
+Pix/BACEN, cujo conteúdo é `endToEndId`, `txid`, `valor`, `chave`, `horario`, `infoPagador`
+(opcional) e o código do banco do pagador; nome e documento do pagador **não fazem parte** do
+recebido. Não é o QR code: o QR carrega o recebedor, e quem pagou não vai na liquidação. Os
+exemplos da doc do enviado mostram o favorecido tanto para pagamento por chave quanto por dados
+bancários.
 
 O **extrato de conciliação** é o único caminho documentado para o nome: ele aceita
 `dadosAdicionais` com `"nome"` para Pix recebido e `"nome"`/`"documento"` para Pix enviado por

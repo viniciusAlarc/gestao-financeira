@@ -19,6 +19,11 @@
   },
   "entregas": [
     {
+      "data": "2026-11-30",
+      "o_que": "Pix recebido entra na categoria \"Pix recebidos\" automaticamente",
+      "como": "o importador procura a categoria ativa de receita cujo nome começa com 'Pix recebid' e usa no recebido; sem ela, valem as regras por descrição e o 'Não categorizado'; o enviado não usa. O documento 04, seção 12, explica por que o enviado traz o favorecido (endpoint do Efí, que iniciou o pagamento) e o recebido não (o dado do Pix não carrega o pagador); 2 testes novos; falta o dono recategorizar os dois recebidos já importados"
+    },
+    {
       "data": "2026-11-29",
       "o_que": "Lançamento importado ganha categoria e descrição do dono",
       "como": "o payload real do GET /v2/pix trouxe só endToEndId, valor, chave e horario (sem pagador), então o Pix recebido sem infoPagador vira 'Pix recebido' e o enviado sem favorecido vira 'Pix enviado'; MovimentoCategorizacaoForm e a view categorizar_movimento deixam o lançamento importado e ativo escolher categoria (do mesmo tipo) e descrição na tela de detalhe, sem mexer em valor, data ou conta; na lista, a categoria só aparece na meta quando há descrição, então o título não se repete; 10 testes novos (8 da categorização + 2 da meta); falta o dono categorizar o Pix de 121,33 e conferir no celular (P3-16)"

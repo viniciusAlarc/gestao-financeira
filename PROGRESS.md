@@ -130,6 +130,29 @@ relação com a rotina; registrado aqui e não piorado.
 **Falta conferir na vila:** aplicar a 0011 no servidor (P2-31) e conferir no celular os chips de
 dias, a seção "Outros dias" e o calendário sem os dias fora da tarefa (P3-13).
 
+## 2026-11-30 — Pix recebido entra na categoria "Pix recebidos" e análise dos enviados
+
+**Pedido do dono:** os Pix recebidos chegam sem dado nenhum; usar a categoria "Pix recebidos" que
+ele criou, e explicar por que os enviados trazem o favorecido.
+
+**Análise (documentação oficial):** o enviado vem de `GET /v2/gn/pix/enviados`, endpoint do próprio
+Efí, que guarda o `favorecido` (nome, CPF, banco) porque foi o Efí quem iniciou o pagamento. O
+recebido vem de `GET /v2/pix`, o dado do Pix/BACEN, que traz `endToEndId`, `txid`, `valor`, `chave`,
+`horario`, `infoPagador` opcional e o código do banco do pagador; **nome e documento do pagador não
+fazem parte do recebido**. Não é o QR code: o QR carrega o recebedor (o dono); quem pagou não vai na
+liquidação. O payload real de 29/11 veio sem `infoPagador`, `txid` nem `pagador`.
+
+**Mudou:**
+- `financas/importacao_efi.py`: Pix recebido usa a categoria ativa de receita cujo nome começa com
+  "Pix recebid" ("Pix recebido" ou "Pix recebidos") quando ela existe; sem ela, valem as regras por
+  descrição e o `Não categorizado`. O enviado não usa essa categoria.
+- 2 testes novos.
+
+**Testes:** 2 novos; a suíte inteira está em **443 OK**.
+
+**Falta conferir na vila:** os dois recebidos que já estão no banco (400,00 e 121,33) não são
+recategorizados sozinhos; ajustar na tela de detalhe. As próximas entradas já vêm categorizadas.
+
 ## 2026-11-29 — Lançamento importado ganha categoria e descrição do dono
 
 **Pedido do dono:** o Pix que entrou no Efí aparece como "Não categorizado" e a lista não diz nada

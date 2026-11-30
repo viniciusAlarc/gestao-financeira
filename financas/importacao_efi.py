@@ -107,7 +107,7 @@ def importar_pix(
     autor = usuario
     if autor is None and not dry_run:
         autor = usuario_tecnico()
-    cache_categorias: dict[tuple[str, str], Categoria] = {}
+    cache_categorias: dict[tuple[str, str], Categoria | None] = {}
     ids_vistos: set[str] = set()
 
     contexto = {
@@ -407,17 +407,43 @@ def _gravar(
 
 
 def _escolher_categoria(descricao, tipo, cache):
-    """Nome e `entra_no_gasto` da categoria, pelas regras por descrição.
+    """Nome e `entra_no_gasto` da categoria do movimento.
 
-    Uma regra só vale se a categoria existir no app com o tipo do movimento;
-    senão, cai em `Não categorizado` em vez de criar categoria por engano.
+    Recebido usa a categoria "Pix recebido(s)" quando ela existe (criada pelo
+    dono), porque a API não manda o pagador. Depois valem as regras por
+    descrição e, por fim, `Não categorizado`.
     """
+    if tipo == TipoValor.RECEITA:
+        pix_recebido = _categoria_pix_recebido(cache)
+        if pix_recebido is not None:
+            return pix_recebido.nome, pix_recebido.entra_no_gasto
+
     descricao_normalizada = _normalizar_texto(descricao)
     for palavras, nome, entra_no_gasto in REGRAS_DESCRICAO:
         if any(palavra in descricao_normalizada for palavra in palavras):
             if _categoria_existente(cache, nome, tipo) is not None:
                 return nome, entra_no_gasto
     return CATEGORIA_PADRAO, True
+
+
+def _categoria_pix_recebido(cache):
+    """Categoria ativa de receita cujo nome começa com "Pix recebid", ou None.
+
+    Aceita "Pix recebido" e "Pix recebidos": o dono escolhe o nome, o importador
+    só procura. Sem ela, o movimento cai nas regras por descrição.
+    """
+    chave = ("__pix_recebido__", TipoValor.RECEITA)
+    if chave not in cache:
+        cache[chave] = (
+            Categoria.objects.filter(
+                tipo=TipoValor.RECEITA,
+                ativa=True,
+                nome__istartswith="Pix recebid",
+            )
+            .order_by("nome")
+            .first()
+        )
+    return cache[chave]
 
 
 def _categoria_existente(cache, nome, tipo):

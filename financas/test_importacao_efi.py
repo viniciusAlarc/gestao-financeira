@@ -165,6 +165,15 @@ class ImportacaoRecebidosTests(BaseImportacaoEfi):
 
         self.assertEqual(Movimento.objects.get().descricao, "Pix recebido")
 
+    def test_pix_recebido_usa_a_categoria_pix_recebidos_quando_existe(self):
+        pix = Categoria.objects.create(
+            nome="Pix recebidos", tipo=TipoValor.RECEITA, entra_no_gasto=True
+        )
+
+        importar_pix([self.recebido()], [], self.conta)
+
+        self.assertEqual(Movimento.objects.get().categoria, pix)
+
     def test_devolucao_liquidada_vira_despesa_com_o_rtr_id(self):
         relatorio = importar_pix(
             [self.recebido(devolucoes=[self.devolucao()])], [], self.conta
@@ -339,6 +348,17 @@ class ImportacaoEnviadosTests(BaseImportacaoEfi):
         importar_pix([], [self.enviado(favorecido={})], self.conta)
 
         self.assertEqual(Movimento.objects.get().descricao, "Pix enviado")
+
+    def test_pix_enviado_nao_usa_a_categoria_de_recebido(self):
+        Categoria.objects.create(
+            nome="Pix recebidos", tipo=TipoValor.RECEITA, entra_no_gasto=True
+        )
+
+        importar_pix([], [self.enviado()], self.conta)
+
+        self.assertNotEqual(
+            Movimento.objects.get().categoria.nome, "Pix recebidos"
+        )
 
     def test_pix_enviado_antes_do_corte_e_pulado(self):
         relatorio = importar_pix(
