@@ -16,6 +16,11 @@ urlpatterns = [
         name="editar_movimento",
     ),
     path(
+        "lancamentos/<int:pk>/categorizar/",
+        views.categorizar_movimento,
+        name="categorizar_movimento",
+    ),
+    path(
         "lancamentos/<int:pk>/desfazer/",
         views.desfazer_movimento,
         name="desfazer_movimento",

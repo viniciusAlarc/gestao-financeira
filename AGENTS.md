@@ -53,7 +53,7 @@ em número, lançamentos em duas colunas no desktop e previstos com os estados P
 Vence hoje. A proposta e a alternativa B ficam em `docs-dev/guias/DESIGN.md`; falta conferir no
 celular (P3-16) e o self-host da fonte Fraunces (P4-9). As migrations 0007 (rotina) e 0008
 (entrada fixa) foram aplicadas no banco do PC em 2026-11-25 e, com as 0009 a 0011, no servidor no
-deploy de 2026-11-29. A suíte tem 430 testes, todos verdes. O lançamento
+deploy de 2026-11-29. A suíte tem 439 testes, todos verdes. O lançamento
 rápido aceita uma descrição opcional (2026-11-08), que a lista usa no lugar do nome da categoria. Em
 2026-11-17 o app foi publicado no **PythonAnywhere, plano gratuito**, em
 `https://viniciusapps.pythonanywhere.com` (commit `3c71e26`); a conta, as categorias e os gastos
@@ -127,7 +127,7 @@ agora" no app (o agendamento de 30 minutos saiu). O saldo do Início soma só as
 4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos do Efí seguem a documentação
    oficial (`dev.efipay.com.br`); rota ou campo fora da doc oficial é retrabalho, não iniciativa.
 5. **Testes (G4).** Rodar `.venv/bin/python manage.py test` antes e depois de mexer no modelo.
-   Linha de base em 2026-11-03: 62 testes; em 2026-11-29 a suíte está em 430, todos passando.
+   Linha de base em 2026-11-03: 62 testes; em 2026-11-30 a suíte está em 439, todos passando.
 6. **Idioma:** conversa e documentação em pt-BR; código, nome de lib e termo técnico no original.
 7. **Texto de interface:** só a primeira letra maiúscula ("Gastos previstos", não "Gastos Previstos").
 
@@ -163,6 +163,9 @@ O comando `importar_efi` (com `--dry-run` e `--conferir-saldo`) lê a Efí dia a
 O histórico importado pela Pluggy fica no banco: `Origem.PLUGGY` continua no modelo, como `INTER`.
 A coleta é disparada pelo botão "Atualizar agora" (`financas/views.py`, `atualizar_efi`), que usa o
 `GITHUB_TOKEN` do `.env` (token fino com Actions: write neste repositório), ou à mão na aba Actions.
+O Pix recebido não traz o pagador: o payload real só tem `endToEndId`, `valor`, `chave` e
+`horario`. A descrição cai em "Pix recebido" e o dono categoriza e descreve o lançamento importado
+na tela de detalhe (`categorizar_movimento`), sem mexer no valor e na data.
 
 ## Onde este projeto roda (desenvolvimento no WSL; produção no PythonAnywhere)
 

@@ -103,7 +103,7 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 | Pix enviado `REALIZADO` | `tipo=despesa` | `NAO_REALIZADO` fica fora e aparece no relatório |
 | `valor` | `valor` | string → `Decimal`, sempre positivo |
 | `horario` (recebido) / `horario.liquidacao` (enviado) | `data` | converter para `America/Sao_Paulo` e truncar (lição do fuso da Pluggy) |
-| `infoPagador` / nome do favorecido | `descricao` | truncada em 120 |
+| `infoPagador` / nome do favorecido | `descricao` | truncada em 120; sem pagador, "Pix recebido"/"Pix enviado" |
 | — | `categoria` | `Não categorizado` + as regras por descrição que já existem; a Efí não manda categoria |
 | — | `criado_por` | usuário técnico `Efí` |
 | — | `origem` | `efi` (novo valor; `pluggy` e `inter` ficam no histórico) |
@@ -252,6 +252,7 @@ API Efí ──(mTLS)──▶ coletor no GitHub Actions ──(POST com token)�
 | `requests` lê `.p12` direto | Doc de credenciais (o exemplo Python usa PEM) | Conferido: exige conversão para PEM |
 | Parâmetro de página na requisição de `/v2/pix` | Doc oficial | **Não documentado**; o cliente lê uma página e o comando consulta dia a dia |
 | Envelope e paginação de `/v2/gn/pix/enviados` | Doc oficial | **Não conferido**; o cliente aceita `{"pix": [...]}` e a lista crua; a conta de produção não teve Pix enviado até 29/11 |
+| O Pix recebido traz `infoPagador` | Payload real de 29/11 | **Não**: o item veio só com `endToEndId`, `valor`, `chave` e `horario`; a descrição cai em "Pix recebido" e o dono categoriza na tela de detalhe |
 | Agendamento do GitHub dispara a cada 30 minutos | GitHub Actions | **Não confiável**: nenhuma execução agendada em 7 horas em 29/11; o `schedule` saiu e a coleta passou a ser pelo botão "Atualizar agora" |
 | Status de devolução além de `DEVOLVIDO` | Doc oficial | **Não conferido**; `EM_PROCESSAMENTO` e `NAO_REALIZADO` ficam fora e aparecem no relatório |
 

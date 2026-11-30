@@ -160,6 +160,11 @@ class ImportacaoRecebidosTests(BaseImportacaoEfi):
 
         self.assertEqual(len(Movimento.objects.get().descricao), 120)
 
+    def test_pix_recebido_sem_pagador_usa_descricao_padrao(self):
+        importar_pix([self.recebido(infoPagador="")], [], self.conta)
+
+        self.assertEqual(Movimento.objects.get().descricao, "Pix recebido")
+
     def test_devolucao_liquidada_vira_despesa_com_o_rtr_id(self):
         relatorio = importar_pix(
             [self.recebido(devolucoes=[self.devolucao()])], [], self.conta
@@ -170,7 +175,7 @@ class ImportacaoRecebidosTests(BaseImportacaoEfi):
         self.assertEqual(devolucao.data, date(2026, 11, 27))
         self.assertEqual(devolucao.valor, Decimal("30.00"))
         self.assertEqual(devolucao.tipo, TipoValor.DESPESA)
-        self.assertEqual(devolucao.descricao, "Fulano de Tal")
+        self.assertEqual(devolucao.descricao, "Devolução de Pix")
 
     def test_devolucao_em_processamento_e_pulada(self):
         relatorio = importar_pix(
@@ -329,6 +334,11 @@ class ImportacaoEnviadosTests(BaseImportacaoEfi):
 
         self.assertIn("endToEndId", relatorio.erros[0].motivo)
         self.assertEqual(Movimento.objects.count(), 0)
+
+    def test_pix_enviado_sem_favorecido_usa_descricao_padrao(self):
+        importar_pix([], [self.enviado(favorecido={})], self.conta)
+
+        self.assertEqual(Movimento.objects.get().descricao, "Pix enviado")
 
     def test_pix_enviado_antes_do_corte_e_pulado(self):
         relatorio = importar_pix(

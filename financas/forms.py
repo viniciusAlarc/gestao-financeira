@@ -123,6 +123,35 @@ class ContaForm(forms.ModelForm):
         return dados
 
 
+class MovimentoCategorizacaoForm(forms.ModelForm):
+    """Categoria e descrição de um lançamento importado (2026-11-29).
+
+    Valor, data e conta continuam sendo do banco; o dono só organiza a lista.
+    A categoria é limitada às ativas do mesmo tipo do movimento.
+    """
+
+    categoria = forms.ModelChoiceField(
+        label="Categoria",
+        queryset=Categoria.objects.none(),
+        widget=forms.Select(attrs={"class": "campo"}),
+    )
+
+    class Meta:
+        model = Movimento
+        fields = ["categoria", "descricao"]
+        labels = {"categoria": "Categoria", "descricao": "Descrição"}
+        widgets = {
+            "descricao": forms.TextInput(attrs={"class": "campo", "maxlength": 120})
+        }
+
+    def __init__(self, *args, movimento=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if movimento is not None:
+            self.fields["categoria"].queryset = Categoria.objects.filter(
+                ativa=True, tipo=movimento.tipo
+            ).order_by("nome")
+
+
 class MovimentoRapidoForm(forms.ModelForm):
     data = forms.DateField(
         label="Data",

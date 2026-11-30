@@ -37,6 +37,7 @@ from .forms import (
     DestinacaoForm,
     EntradaFixaForm,
     GastoFixoForm,
+    MovimentoCategorizacaoForm,
     MovimentoRapidoForm,
     PrevistoForm,
     TarefaForm,
@@ -360,7 +361,10 @@ def _motivo_sem_edicao(movimento):
     if movimento.cancelado:
         return "Este lançamento foi desfeito e não pode ser editado."
     if movimento.origem != Movimento.Origem.MANUAL:
-        return "Lançamento importado do banco não pode ser editado: o banco é a fonte."
+        return (
+            "Lançamento importado do banco: valor e data são do banco. "
+            "Ajuste a categoria e a descrição abaixo."
+        )
     return (
         "Este lançamento veio de um gasto fixo pago. "
         "Desfaça o pagamento e lance de novo."
@@ -378,10 +382,19 @@ def editar_movimento(request, pk):
     """
     movimento = get_object_or_404(Movimento, pk=pk)
     if not movimento.pode_ser_editado:
+        formulario = None
+        if movimento.origem != Movimento.Origem.MANUAL and not movimento.cancelado:
+            formulario = MovimentoCategorizacaoForm(
+                instance=movimento, movimento=movimento
+            )
         return render(
             request,
             "detalhe_movimento.html",
-            {"movimento": movimento, "motivo": _motivo_sem_edicao(movimento)},
+            {
+                "movimento": movimento,
+                "motivo": _motivo_sem_edicao(movimento),
+                "form": formulario,
+            },
         )
 
     # O ModelForm zera `instance.data` na validação quando o campo vem vazio;
@@ -402,6 +415,37 @@ def editar_movimento(request, pk):
     return render(
         request, "editar_movimento.html", {"form": form, "movimento": movimento}
     )
+
+
+@login_required
+@require_POST
+def categorizar_movimento(request, pk):
+    """Categoriza e descreve um lançamento importado (2026-11-29).
+
+    O app não consegue descrever o Pix sozinho: a API do Efí não manda o nome do
+    pagador no recebido. Valor, data e conta continuam sendo do banco; aqui o
+    dono ajusta categoria e descrição para a lista ficar útil. O manual usa a
+    edição completa e o desfeito não se mexe.
+    """
+    movimento = get_object_or_404(Movimento, pk=pk)
+    destino = _url_do_mes("financas:lancamentos", movimento.data)
+    if movimento.origem == Movimento.Origem.MANUAL or movimento.cancelado:
+        messages.error(
+            request, "Só lançamento importado e ativo pode ser categorizado aqui."
+        )
+        return redirect(destino)
+
+    form = MovimentoCategorizacaoForm(
+        request.POST, instance=movimento, movimento=movimento
+    )
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Categoria e descrição atualizadas.")
+    else:
+        messages.error(
+            request, "Escolha uma categoria ativa do mesmo tipo do lançamento."
+        )
+    return redirect(destino)
 
 
 @login_required

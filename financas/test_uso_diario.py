@@ -476,7 +476,7 @@ class EditarLancamentoTests(BaseUsoDiario):
         )
         importado.refresh_from_db()
         self.assertEqual(importado.valor, Decimal("30.00"))
-        self.assertContains(resposta, "importado do banco não pode ser editado")
+        self.assertContains(resposta, "Ajuste a categoria e a descrição")
 
     def test_pagamento_de_previsto_nao_e_editado(self):
         previsto = self.criar_previsto()

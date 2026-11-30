@@ -179,7 +179,10 @@ def _importar_recebido(bruta, data_corte=None, **contexto):
         )
         return
 
-    descricao = _texto(bruta.get("infoPagador"))[:TAMANHO_MAXIMO_DESCRICAO]
+    descricao = (
+        _texto(bruta.get("infoPagador"))[:TAMANHO_MAXIMO_DESCRICAO]
+        or "Pix recebido"
+    )
     if _antes_do_corte(data_movimento, data_corte):
         relatorio.pulados.append(PixPulado(id_pix, _motivo_do_corte(data_corte)))
     else:
@@ -202,7 +205,11 @@ def _importar_recebido(bruta, data_corte=None, **contexto):
         return
     for devolucao in devolucoes:
         _importar_devolucao(
-            devolucao, id_pix, descricao, data_corte=data_corte, **contexto
+            devolucao,
+            id_pix,
+            "Devolução de Pix",
+            data_corte=data_corte,
+            **contexto,
         )
 
 
@@ -327,7 +334,7 @@ def _importar_enviado(bruta, data_corte=None, **contexto):
         )
         return
 
-    descricao = _nome_do_favorecido(bruta.get("favorecido"))
+    descricao = _nome_do_favorecido(bruta.get("favorecido")) or "Pix enviado"
     _gravar(
         id_externo=id_pix,
         data_movimento=data_movimento,

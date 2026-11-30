@@ -20,6 +20,11 @@
   "entregas": [
     {
       "data": "2026-11-29",
+      "o_que": "Lançamento importado ganha categoria e descrição do dono",
+      "como": "o payload real do GET /v2/pix trouxe só endToEndId, valor, chave e horario (sem pagador), então o Pix recebido sem infoPagador vira 'Pix recebido' e o enviado sem favorecido vira 'Pix enviado'; MovimentoCategorizacaoForm e a view categorizar_movimento deixam o lançamento importado e ativo escolher categoria (do mesmo tipo) e descrição na tela de detalhe, sem mexer em valor, data ou conta; 8 testes novos; falta o dono categorizar o Pix de 121,33 e conferir no celular (P3-16)"
+    },
+    {
+      "data": "2026-11-29",
       "o_que": "Botão \"Atualizar agora\", saldo só com contas ativas e fim do agendamento",
       "como": "view atualizar_efi (login, POST) dispara o workflow pelo GITHUB_TOKEN; botão na seção do saldo do Início com aviso de até um minuto; o saldo do Início soma só Conta.ativa=True (saldo inicial e movimentos); o schedule de 30 min saiu do importar-efi.yml; 7 testes novos (5 do botão, 2 do saldo) e suíte em 430 OK; falta o token no .env do servidor e o Reload"
     },

@@ -21,6 +21,16 @@
   </p>
   {% if movimento.descricao %}<p>{{ movimento.descricao }}</p>{% endif %}
   <p class="nota">{{ motivo }}</p>
+  {% if form %}
+  <form method="post" action="{% url 'financas:categorizar_movimento' movimento.pk %}" class="formulario-rapido">
+    {% csrf_token %}
+    <label for="{{ form.categoria.id_for_label }}">{{ form.categoria.label }}</label>
+    {{ form.categoria }}
+    <label for="{{ form.descricao.id_for_label }}">{{ form.descricao.label }} <span class="campo-opcional">(opcional)</span></label>
+    {{ form.descricao }}
+    <button type="submit" class="botao-primario">Salvar</button>
+  </form>
+  {% endif %}
   {% if movimento.pode_ser_desfeito %}
   <form method="post" action="{% url 'financas:desfazer_movimento' movimento.pk %}" onsubmit="return confirm('Desfazer este lançamento?');">
     {% csrf_token %}

@@ -3,6 +3,27 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-11-29 — Menus do topo fecham ao clicar fora
+
+**Pedido do dono:** abrir o menu e clicar fora não o fechava; tem que fechar no celular e no
+computador.
+
+**Causa:** os menus são `<details>` nativos, e o navegador só os fecha pelo próprio summary; não
+existe fechamento por clique fora no HTML puro.
+
+**Mudou:**
+- `templates/base.html`: um script no fim do `<body>` escuta o clique no documento e fecha os
+  `details` abertos de `.ajustes`, `.mais` e `.adicionar-menu` (o "+ Adicionar" do Mês) quando o
+  alvo está fora do menu. Clicar no summary do próprio menu continua alternando pelo comportamento
+  nativo, e os demais `details` da tela (formulários e expansores) não foram tocados.
+- `financas/test_navegacao.py`: teste novo (`MenuSuspensoTests`) confere que o script entregue cobre
+  os três menus e fecha o `details`.
+
+**Testes:** a suíte inteira fechou em **431 testes, todos verdes**.
+
+**Falta conferir na vila:** abrir Ajustes e "Mais" no celular e no computador, clicar fora e
+confirmar que fecham (P3-16).
+
 ## 2026-11-29 — Celular: Relatório do "Mais" sem ícone
 
 **Pedido do dono:** no celular o Relatório está sempre nos três pontinhos, então o ícone não faz
@@ -107,6 +128,32 @@ relação com a rotina; registrado aqui e não piorado.
 
 **Falta conferir na vila:** aplicar a 0011 no servidor (P2-31) e conferir no celular os chips de
 dias, a seção "Outros dias" e o calendário sem os dias fora da tarefa (P3-13).
+
+## 2026-11-29 — Lançamento importado ganha categoria e descrição do dono
+
+**Pedido do dono:** o Pix que entrou no Efí aparece como "Não categorizado" e a lista não diz nada
+útil; refinar a tela de Lançamentos.
+
+**Diagnóstico:** o payload real do `GET /v2/pix` trouxe só `endToEndId`, `valor`, `chave` e
+`horario`. Sem `infoPagador` e sem o nome do pagador (a `chave` é a de recebimento, do próprio
+dono), a API do Efí não entrega quem mandou; não há como descrever automaticamente.
+
+**Mudou:**
+- `financas/importacao_efi.py`: Pix recebido sem pagador vira "Pix recebido", enviado sem
+  favorecido vira "Pix enviado" e a devolução vira "Devolução de Pix".
+- `financas/forms.py` (`MovimentoCategorizacaoForm`) e `financas/views.py`
+  (`categorizar_movimento`): o lançamento importado e ativo ganha categoria (só do tipo dele) e
+  descrição; valor, data e conta continuam sendo do banco. O manual segue na edição completa.
+- `templates/detalhe_movimento.html`: o formulário na tela de detalhe, com o motivo atualizado
+  ("valor e data são do banco; ajuste a categoria e a descrição").
+- `financas/urls.py`: rota `lancamentos/<pk>/categorizar/`.
+- 8 testes novos (6 em `financas/test_categorizar.py` e 2 de descrição padrão no importador); 1
+  teste do texto antigo atualizado.
+
+**Testes:** 8 novos; a suíte inteira está em **439 OK**.
+
+**Falta conferir na vila:** abrir o Pix de 121,33 em Lançamentos, escolher a categoria e escrever a
+descrição; e conferir no celular (P3-16).
 
 ## 2026-11-29 — Botão "Atualizar agora", saldo só com contas ativas e agendamento fora
 
