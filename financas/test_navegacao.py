@@ -112,6 +112,17 @@ class CelularTests(BaseNavegacao):
         self.assertIn("z-index: 10;", app)
 
 
+class MenuSuspensoTests(BaseNavegacao):
+    """O menu do topo fecha quando o clique cai fora, no celular e no desktop."""
+
+    def test_menu_fecha_ao_clicar_fora(self):
+        corpo = self.corpo("inicio")
+        self.assertIn("details.ajustes[open]", corpo)
+        self.assertIn("details.mais[open]", corpo)
+        self.assertIn("details.adicionar-menu[open]", corpo)
+        self.assertIn("menu.open = false;", corpo)
+
+
 class TextosDeNavegacaoTests(BaseNavegacao):
     """Cada tela anuncia a pergunta que responde, com o glossário novo."""
 

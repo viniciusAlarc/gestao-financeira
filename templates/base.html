@@ -85,5 +85,17 @@
     {% endif %}
     {% block conteudo %}{% endblock %}
   </main>
+
+  <script>
+    // Fecha o menu suspenso (<details>) quando o clique cai fora dele.
+    // Vale para os menus do topo (.ajustes, .mais) e o "+ Adicionar" do Mês.
+    document.addEventListener('click', function (evento) {
+      document.querySelectorAll('details.ajustes[open], details.mais[open], details.adicionar-menu[open]').forEach(function (menu) {
+        if (!menu.contains(evento.target)) {
+          menu.open = false;
+        }
+      });
+    });
+  </script>
 </body>
 </html>
