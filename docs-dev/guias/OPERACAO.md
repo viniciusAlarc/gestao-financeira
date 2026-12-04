@@ -8,11 +8,12 @@
 | Lado  | Pasta | Comando                                                 | Porta |
 | ----- | ----- | ------------------------------------------------------- | ----- |
 | back  | `.`   | `.venv/bin/python manage.py runserver 0.0.0.0:8000` | 8000  |
-| back (produção) | `~/gestao-financeira` no PythonAnywhere | aba **Web** → **Reload** | 443 |
-| front |       |                                                         |       |
+| front | `.`   | `.venv/bin/python manage.py runserver 0.0.0.0:8000` | 8000  |
 
-O `0.0.0.0` é o que permite abrir no celular pela rede de casa. Sem ele o servidor só responde em
-`localhost` e o celular não alcança.
+O app é Django com templates + HTMX (monolito): back e front são o mesmo servidor na porta 8000,
+então os dois botões da Fábrica de agentes apontam para o mesmo comando (não precisa ligar os dois
+ao mesmo tempo). O `0.0.0.0` é o que permite abrir no celular pela rede de casa. Sem ele o servidor
+só responde em `localhost` e o celular não alcança.
 
 ## Produção (PythonAnywhere)
 

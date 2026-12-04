@@ -3,6 +3,52 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-02 — Navegação com HTMX (hx-boost), feedback imediato no celular e cache mensal
+
+**Pedido do dono:** ao trocar de aba no menu pelo celular em produção, a navegação ainda parecia meio lenta; aplicar a Etapa 1 (HTMX `hx-boost`, feedback imediato de toque e cache mensal em memória).
+
+**Mudou:**
+- `financas/static/financas/htmx.min.js`: adicionado HTMX 2.0.4 self-hosted (sem CDN externo).
+- `financas/static/financas/navegacao.js` e `templates/base.html`: ativado `hx-boost="true"` no `<body>` das telas autenticadas (com `hx-boost="false"` nos formulários de logout) e movido o listener de clique fora dos `<details>` para o `<head>` para não duplicar entre trocas. Ao tocar no menu (`htmx:beforeRequest`), a aba tocada já fica destacada como ativa, os menus suspensos fecham e uma barrinha discreta de carregamento aparece no topo (`html.carregando`).
+- `financas/static/financas/navegacao.css`: adicionado `touch-action: manipulation`, estado `:active` imediato nos itens da navegação e no FAB, e a `.barra-carregando` (2px, cor sólida `var(--verde)`, animada só com `transform` e `opacity`, sem gradiente/sombra conforme `DESIGN.md`).
+- `financas/gastos_fixos.py`, `financas/destinacoes.py` e `financas/apps.py`: cache em memória por competência para `garantir_previstos_do_mes` e `garantir_planos_do_mes` (gravado via `transaction.on_commit`), invalidado automaticamente pelos signals `post_save`/`post_delete` de `GastoFixo`, `EntradaFixa`, `Previsto`, `Destinacao`, `PlanoDestinacao` e `Categoria`.
+- `financas/test_navegacao.py`: 5 testes novos (`HtmxNavegacaoTests` e `CacheGeracaoMensalTests`) cobrindo `hx-boost`, logout sem boost, arquivos estáticos/CSS de feedback e 0 queries na segunda chamada mensal + invalidação automática.
+
+**Testes:** 453 testes, todos verdes (linha de base: 448 + 5 novos).
+
+**Falta conferir na vila:** após o deploy no PythonAnywhere (lembrando de rodar `collectstatic` por causa de `htmx.min.js`, `navegacao.js` e `navegacao.css`), testar a troca de abas no celular e conferir se o toque responde na hora e se a navegação ficou mais fluida.
+
+## 2026-12-01 — Rotina editável em dias anteriores e otimização de performance
+
+**Pedidos do dono:**
+1. Poder marcar e desmarcar tarefas da rotina em dias anteriores (quando fez mas esqueceu de marcar).
+2. Exibir "Vinícius" em vez de "viniciusapps" na seção de rotinas.
+3. Otimizar a performance da navegação.
+
+**Mudou:**
+- `financas/views.py` e `templates/rotina.html`: o detalhe do dia no calendário do histórico (`#detalhe-dia`) ganhou o mesmo checkbox interativo da lista de hoje, enviando `dia=AAAA-MM-DD`. `concluir_tarefa` e `desfazer_conclusao_tarefa` passaram a aceitar o `dia` opcional no POST (recusando data futura ou inválida), mantêm o detalhe aberto na volta e exibem a data na mensagem quando não é hoje.
+- `financas/gastos_fixos.py` e `financas/destinacoes.py`: `garantir_previstos_do_mes` e `garantir_planos_do_mes` deixaram de fazer `get_or_create` dentro de um loop (N+1 a cada abertura do Início e do Mês) e agora consultam só o que falta via `exclude(...)` + `bulk_create(ignore_conflicts=True)`.
+- `financas/views.py`, `financas/destinacoes.py`, `financas/models.py` e `financas/rotina.py`:
+  - Filtros mensais de `Movimento` trocados de `data__year`/`data__month` para faixa `data__gte`/`data__lt`, liberando os índices de data no SQLite.
+  - Queries de `Previsto` consolidadas em um único `aggregate` no Início e no Mês; `lancamentos` soma `total_despesas` em memória sem segunda query; `contas` pré-calcula os saldos em 1 query (eliminando N+1); `rotina` reaproveita as tarefas já carregadas no calendário e no detalhe.
+- `config/settings.py` e `templates/base.html`: ativado `GZipMiddleware` (compressão de HTML na rede), adicionado `?v=2026-12-01a` em `destinacoes.css` e `speculationrules` com `prefetch` moderado nos links de navegação (`.navegacao a`, `.mes-controle a`, `.seletor-perfil a`).
+- `financas/test_historico_rotina.py`: 5 testes novos (`AlterarDiaAnteriorTests`) cobrindo checkbox no detalhe, concluir e desmarcar dia anterior, recusa de dia futuro/inválido e preservação do perfil visto.
+
+**Sobre o nome "Vinícius" na Rotina:** `_nome_de_perfil` já usa `usuario.get_full_name() or usuario.get_username()`. Aparece `viniciusapps` porque o campo `first_name` do usuário está vazio no banco; basta preencher "Primeiro nome" = `Vinícius` no `/admin/` (ou via comando no banco, aguardando o "pode" do dono — G3).
+
+**Testes:** 448 testes, todos verdes (linha de base: 443 + 5 novos).
+
+**Falta conferir na vila:** tocar num dia anterior do calendário da Rotina, marcar/desmarcar uma tarefa e conferir a velocidade de navegação no celular.
+
+## 2026-12-01 — Limpeza de pendências defasadas
+
+**Decisão do dono:** encerrar todas as pendências abertas no `PENDENCIAS.md` por estarem defasadas.
+
+**Encerradas:**
+- **P3-13** e **P3-16** (conferências visuais no celular da Rotina, direção C e UX F1–F6).
+- **P4-8** (generalizar `GastoFixo` e `EntradaFixa`) e **P4-9** (self-host da fonte Fraunces).
+- Atualizadas as linhas de Rotina e UI/UX na tabela de estado do `PENDENCIAS.md` para remover referências antigas a esses IDs.
+
 ## 2026-11-29 — Menus do topo fecham ao clicar fora
 
 **Pedido do dono:** abrir o menu e clicar fora não o fechava; tem que fechar no celular e no

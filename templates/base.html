@@ -12,13 +12,30 @@
   <meta name="apple-mobile-web-app-title" content="Finanças">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="{% static 'financas/app.css' %}?v=2026-11-29c">
-  <link rel="stylesheet" href="{% static 'financas/destinacoes.css' %}">
-  <link rel="stylesheet" href="{% static 'financas/navegacao.css' %}?v=2026-11-29a">
+  <link rel="stylesheet" href="{% static 'financas/destinacoes.css' %}?v=2026-12-01a">
+  <link rel="stylesheet" href="{% static 'financas/navegacao.css' %}?v=2026-12-02a">
   <link rel="stylesheet" href="{% static 'financas/inicio.css' %}?v=2026-11-28a">
   <link rel="stylesheet" href="{% static 'financas/mes.css' %}?v=2026-11-28a">
   <link rel="stylesheet" href="{% static 'financas/lancamentos.css' %}?v=2026-11-28a">
+  {% if user.is_authenticated %}
+  <script src="{% static 'financas/htmx.min.js' %}?v=2.0.4" defer></script>
+  <script src="{% static 'financas/navegacao.js' %}?v=2026-12-02a" defer></script>
+  {% endif %}
+  <script>
+    // Fecha o menu suspenso (<details>) quando o clique cai fora dele.
+    // Fica no <head> para rodar uma única vez mesmo com hx-boost.
+    // Vale para os menus do topo (.ajustes, .mais) e o "+ Adicionar" do Mês.
+    document.addEventListener('click', function (evento) {
+      document.querySelectorAll('details.ajustes[open], details.mais[open], details.adicionar-menu[open]').forEach(function (menu) {
+        if (!menu.contains(evento.target)) {
+          menu.open = false;
+        }
+      });
+    });
+  </script>
 </head>
-<body>
+<body{% if user.is_authenticated %} hx-boost="true"{% endif %}>
+<div class="barra-carregando" aria-hidden="true"></div>
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-inicio" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M9.5 20v-5.5h5V20"/></symbol>
   <symbol id="i-lancar" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
@@ -47,7 +64,7 @@
           <div class="mais-menu">
             <a href="{% url 'financas:categorias' %}">Categorias</a>
             <a href="{% url 'financas:contas' %}">Contas</a>
-            <form method="post" action="{% url 'financas:logout' %}">
+            <form method="post" action="{% url 'financas:logout' %}" hx-boost="false">
               {% csrf_token %}
               <button type="submit">Sair</button>
             </form>
@@ -62,7 +79,7 @@
             <a href="{% url 'financas:relatorio' %}">Relatório</a>
             <a href="{% url 'financas:categorias' %}">Categorias</a>
             <a href="{% url 'financas:contas' %}">Contas</a>
-            <form method="post" action="{% url 'financas:logout' %}">
+            <form method="post" action="{% url 'financas:logout' %}" hx-boost="false">
               {% csrf_token %}
               <button type="submit">Sair</button>
             </form>
@@ -86,16 +103,17 @@
     {% block conteudo %}{% endblock %}
   </main>
 
-  <script>
-    // Fecha o menu suspenso (<details>) quando o clique cai fora dele.
-    // Vale para os menus do topo (.ajustes, .mais) e o "+ Adicionar" do Mês.
-    document.addEventListener('click', function (evento) {
-      document.querySelectorAll('details.ajustes[open], details.mais[open], details.adicionar-menu[open]').forEach(function (menu) {
-        if (!menu.contains(evento.target)) {
-          menu.open = false;
+  {% if user.is_authenticated %}
+  <script type="speculationrules">
+    {
+      "prefetch": [
+        {
+          "where": { "selector_matches": ".navegacao a, .mes-controle a, .seletor-perfil a" },
+          "eagerness": "moderate"
         }
-      });
-    });
+      ]
+    }
   </script>
+  {% endif %}
 </body>
 </html>

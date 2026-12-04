@@ -14,7 +14,18 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Categoria, Conta, Movimento, TipoValor
+from .destinacoes import garantir_planos_do_mes, invalidar_cache_planos
+from .gastos_fixos import garantir_previstos_do_mes, invalidar_cache_previstos
+from .models import (
+    Categoria,
+    Conta,
+    Destinacao,
+    GastoFixo,
+    Movimento,
+    PlanoDestinacao,
+    Previsto,
+    TipoValor,
+)
 
 
 class BaseNavegacao(TestCase):
@@ -161,3 +172,93 @@ class TextosDeNavegacaoTests(BaseNavegacao):
         corpo = self.corpo("inicio")
         self.assertIn(f'href="{reverse("financas:relatorio")}"', corpo)
         self.assertIn("Ver o relatório completo", corpo)
+
+
+class HtmxNavegacaoTests(BaseNavegacao):
+    """HTMX (hx-boost) e feedback imediato na navegação (2026-12-02)."""
+
+    def test_telas_autenticadas_carregam_htmx_e_boost(self):
+        corpo = self.corpo("inicio")
+        self.assertIn("financas/htmx.min.js", corpo)
+        self.assertIn("financas/navegacao.js", corpo)
+        self.assertIn('<body hx-boost="true">', corpo)
+        self.assertIn('class="barra-carregando"', corpo)
+        self.assertIn(
+            f'action="{reverse("financas:logout")}" hx-boost="false"', corpo
+        )
+
+    def test_login_nao_usa_hx_boost(self):
+        self.client.logout()
+        corpo = self.client.get(reverse("financas:login")).content.decode()
+        self.assertNotIn('hx-boost="true"', corpo)
+        self.assertNotIn("financas/htmx.min.js", corpo)
+
+    def test_arquivos_estaticos_de_navegacao_existem_e_tem_feedback_toque(self):
+        estaticos = Path(settings.BASE_DIR) / "financas" / "static" / "financas"
+        self.assertTrue((estaticos / "htmx.min.js").is_file())
+        self.assertTrue((estaticos / "navegacao.js").is_file())
+        css = (estaticos / "navegacao.css").read_text(encoding="utf-8")
+        self.assertIn("touch-action: manipulation;", css)
+        self.assertIn(".navegacao a:active", css)
+        self.assertIn("html.carregando .barra-carregando", css)
+
+
+class CacheGeracaoMensalTests(BaseNavegacao):
+    """Cache em memória evita queries repetidas no mesmo mês e invalida ao mudar cadastro."""
+
+    def tearDown(self):
+        invalidar_cache_previstos()
+        invalidar_cache_planos()
+        super().tearDown()
+
+    def test_garantir_previstos_nao_consulta_banco_na_segunda_chamada_do_mes(self):
+        hoje = timezone.localdate()
+        GastoFixo.objects.create(
+            descricao="Internet",
+            valor=Decimal("100.00"),
+            dia_vencimento=10,
+            categoria=self.categoria,
+            conta=self.conta,
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            garantir_previstos_do_mes(hoje)
+
+        with self.assertNumQueries(0):
+            garantir_previstos_do_mes(hoje)
+
+        # Novo gasto fixo invalida o cache automaticamente pelo signal.
+        GastoFixo.objects.create(
+            descricao="Energia",
+            valor=Decimal("180.00"),
+            dia_vencimento=15,
+            categoria=self.categoria,
+            conta=self.conta,
+        )
+        garantir_previstos_do_mes(hoje)
+        self.assertEqual(
+            Previsto.objects.filter(competencia=hoje.replace(day=1)).count(), 2
+        )
+
+    def test_garantir_planos_nao_consulta_banco_na_segunda_chamada_do_mes(self):
+        hoje = timezone.localdate()
+        Destinacao.objects.create(
+            categoria=self.categoria,
+            valor=Decimal("500.00"),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            garantir_planos_do_mes(hoje)
+
+        with self.assertNumQueries(0):
+            garantir_planos_do_mes(hoje)
+
+        outra = Categoria.objects.create(
+            nome="Farmácia", tipo=TipoValor.DESPESA
+        )
+        Destinacao.objects.create(categoria=outra, valor=Decimal("200.00"))
+        garantir_planos_do_mes(hoje)
+        self.assertEqual(
+            PlanoDestinacao.objects.filter(
+                competencia=hoje.replace(day=1)
+            ).count(),
+            2,
+        )

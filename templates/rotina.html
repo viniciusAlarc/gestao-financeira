@@ -145,7 +145,7 @@
 </section>
 
 {% if detalhe %}
-<section class="lista-mes detalhe-dia" aria-labelledby="titulo-detalhe-dia">
+<section class="lista-mes detalhe-dia" id="detalhe-dia" aria-labelledby="titulo-detalhe-dia">
   <div class="historico-cabecalho">
     <div>
       <h2 class="subtitulo" id="titulo-detalhe-dia">Dia {{ detalhe.data|date:"d/m/Y" }}</h2>
@@ -161,7 +161,23 @@
   <ul class="movimentos lista-tarefas">
     {% for item in detalhe.itens %}
     <li class="movimento-compacto tarefa{% if item.concluida %} tarefa-concluida{% endif %}">
-      <span class="movimento-descricao">{{ item.tarefa.titulo }}</span>
+      {% if item.concluida %}
+      <form method="post" action="{% url 'financas:desfazer_conclusao_tarefa' item.tarefa.pk %}" class="check-tarefa">
+        {% csrf_token %}
+        <input type="hidden" name="dia" value="{{ detalhe.data|date:'Y-m-d' }}">
+        <input type="checkbox" id="detalhe-tarefa-{{ item.tarefa.pk }}" checked onchange="this.form.submit()" aria-label="Desmarcar em {{ detalhe.data|date:'d/m/Y' }}: {{ item.tarefa.titulo }}">
+        <label for="detalhe-tarefa-{{ item.tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ item.tarefa.titulo }}</span></label>
+        <noscript><button type="submit" class="acao">Desmarcar</button></noscript>
+      </form>
+      {% else %}
+      <form method="post" action="{% url 'financas:concluir_tarefa' item.tarefa.pk %}" class="check-tarefa">
+        {% csrf_token %}
+        <input type="hidden" name="dia" value="{{ detalhe.data|date:'Y-m-d' }}">
+        <input type="checkbox" id="detalhe-tarefa-{{ item.tarefa.pk }}" onchange="this.form.submit()" aria-label="Concluir em {{ detalhe.data|date:'d/m/Y' }}: {{ item.tarefa.titulo }}">
+        <label for="detalhe-tarefa-{{ item.tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ item.tarefa.titulo }}</span></label>
+        <noscript><button type="submit" class="acao">Concluir</button></noscript>
+      </form>
+      {% endif %}
       <span class="estado {% if item.concluida %}estado-feita{% else %}estado-aberta{% endif %}">{% if item.concluida %}Concluída{% else %}Em aberto{% endif %}</span>
     </li>
     {% endfor %}

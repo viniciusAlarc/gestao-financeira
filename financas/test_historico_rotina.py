@@ -350,3 +350,86 @@ class FuncoesDoHistoricoTests(BaseHistorico):
             self.mes_passado.year, self.mes_passado.month
         )[1])
         self.assertTrue(all(dia.data.month == self.mes_passado.month for dia in dias))
+
+
+class AlterarDiaAnteriorTests(BaseHistorico):
+    def test_detalhe_mostra_checkbox_com_data_do_dia(self):
+        agua = self.criar_tarefa("Tomar água", self.dia1)
+        ler = self.criar_tarefa("Ler", self.dia1)
+        self.concluir(agua, self.dia2)
+
+        resposta = self.client.get(self.url_rotina(dia=self.dia2))
+        self.assertContains(
+            resposta, f'name="dia" value="{self.dia2:%Y-%m-%d}"'
+        )
+        self.assertContains(
+            resposta,
+            reverse("financas:desfazer_conclusao_tarefa", args=[agua.pk]),
+        )
+        self.assertContains(
+            resposta,
+            reverse("financas:concluir_tarefa", args=[ler.pk]),
+        )
+
+    def test_concluir_tarefa_em_dia_anterior(self):
+        tarefa = self.criar_tarefa("Tomar água", self.dia1)
+        resposta = self.client.post(
+            reverse("financas:concluir_tarefa", args=[tarefa.pk]),
+            {"dia": f"{self.dia2:%Y-%m-%d}"},
+        )
+        self.assertRedirects(
+            resposta,
+            f"{self.url_rotina(dia=self.dia2)}#detalhe-dia",
+        )
+        self.assertTrue(
+            ConclusaoTarefa.objects.filter(tarefa=tarefa, data=self.dia2).exists()
+        )
+        self.assertFalse(
+            ConclusaoTarefa.objects.filter(tarefa=tarefa, data=self.hoje).exists()
+        )
+
+    def test_desmarcar_tarefa_em_dia_anterior_preserva_outros_dias(self):
+        tarefa = self.criar_tarefa("Tomar água", self.dia1)
+        self.concluir(tarefa, self.dia2)
+        self.concluir(tarefa, self.dia3)
+
+        resposta = self.client.post(
+            reverse("financas:desfazer_conclusao_tarefa", args=[tarefa.pk]),
+            {"dia": f"{self.dia2:%Y-%m-%d}"},
+        )
+        self.assertRedirects(
+            resposta,
+            f"{self.url_rotina(dia=self.dia2)}#detalhe-dia",
+        )
+        self.assertFalse(
+            ConclusaoTarefa.objects.filter(tarefa=tarefa, data=self.dia2).exists()
+        )
+        self.assertTrue(
+            ConclusaoTarefa.objects.filter(tarefa=tarefa, data=self.dia3).exists()
+        )
+
+    def test_recusa_dia_futuro_ou_invalido(self):
+        tarefa = self.criar_tarefa("Tomar água", self.dia1)
+        amanha = self.hoje + timedelta(days=1)
+
+        for valor in (f"{amanha:%Y-%m-%d}", "data-invalida"):
+            with self.subTest(valor=valor):
+                self.client.post(
+                    reverse("financas:concluir_tarefa", args=[tarefa.pk]),
+                    {"dia": valor},
+                )
+        self.assertEqual(ConclusaoTarefa.objects.filter(tarefa=tarefa).count(), 0)
+
+    def test_alterar_dia_anterior_no_outro_perfil_volta_para_ele(self):
+        dela = self.criar_tarefa("Alongar", self.dia1, dono=self.esposa)
+        resposta = self.client.post(
+            reverse("financas:concluir_tarefa", args=[dela.pk]),
+            {"dia": f"{self.dia2:%Y-%m-%d}"},
+        )
+        self.assertRedirects(
+            resposta,
+            f"{self.url_rotina(perfil=self.esposa, dia=self.dia2)}#detalhe-dia",
+        )
+        self.assertTrue(
+            ConclusaoTarefa.objects.filter(tarefa=dela, data=self.dia2).exists()
+        )

@@ -106,3 +106,46 @@
     display: block;
   }
 }
+
+/* Feedback imediato de toque na navegação e no botão de lançar (2026-12-02). */
+.navegacao a,
+.mais summary,
+.ajustes > summary,
+.lancar-flutuante {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.navegacao a:active,
+.mais summary:active,
+.ajustes > summary:active {
+  background: var(--superficie-suave);
+  color: var(--texto);
+}
+
+.lancar-flutuante:active {
+  background: var(--verde-alto);
+}
+
+/* Barra discreta de carregamento no topo da tela durante trocas via HTMX.
+   Cor sólida (verde da identidade), sem gradiente e sem sombra (DESIGN.md). */
+.barra-carregando {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 50;
+  background: var(--verde);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.25s ease-out, opacity 0.15s ease;
+}
+
+html.carregando .barra-carregando {
+  opacity: 1;
+  transform: scaleX(0.75);
+  transition: transform 1.2s cubic-bezier(0.1, 0.7, 0.2, 1), opacity 0.1s ease;
+}

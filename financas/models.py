@@ -81,7 +81,10 @@ class Conta(models.Model):
         """Saldo inicial, mais receitas, menos despesas. Calculado, nunca guardado.
 
         Movimento desfeito não conta: o cancelamento é lógico, mas o efeito no saldo não.
+        Quando a listagem já pré-calcula em lote (`_saldo_calculado`), evita N+1.
         """
+        if hasattr(self, "_saldo_calculado"):
+            return self._saldo_calculado
         totais = self.movimentos.filter(cancelado=False).aggregate(
             receitas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
             despesas=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),

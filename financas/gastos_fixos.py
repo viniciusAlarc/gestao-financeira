@@ -12,9 +12,20 @@ por mês; ela não entra no gasto do mês nem no previsto em aberto de despesas.
 import calendar
 from datetime import date
 
+from django.db import transaction
 from django.utils import timezone
 
 from .models import EntradaFixa, GastoFixo, Previsto, TipoValor
+
+# Cache em memória das competências já garantidas neste processo.
+# Evita duas consultas no SQLite a cada abertura de Início ou Mês; é limpo
+# automaticamente pelos signals de GastoFixo, EntradaFixa e Previsto (apps.py).
+_meses_garantidos: set[date] = set()
+
+
+def invalidar_cache_previstos() -> None:
+    """Limpa o cache de meses garantidos quando um cadastro fixo ou previsto muda."""
+    _meses_garantidos.clear()
 
 
 def _dia_no_mes(dia: int, referencia: date) -> date:
@@ -32,42 +43,58 @@ def garantir_previstos_do_mes(referencia: date | None = None) -> None:
     """
     referencia = referencia or timezone.localdate()
     competencia = referencia.replace(day=1)
+    if competencia in _meses_garantidos:
+        return
 
-    ativos = GastoFixo.objects.filter(ativo=True).select_related(
-        "categoria", "conta"
+    faltando_fixos = list(
+        GastoFixo.objects.filter(ativo=True).exclude(
+            previstos__competencia=competencia
+        )
     )
-    for gasto in ativos:
-        Previsto.objects.get_or_create(
-            fixo=gasto,
-            competencia=competencia,
-            defaults={
-                "descricao": gasto.descricao,
-                "valor": gasto.valor,
-                "vencimento": _dia_no_mes(gasto.dia_vencimento, referencia),
-                "tipo": TipoValor.DESPESA,
-                "categoria": gasto.categoria,
-                "conta": gasto.conta,
-                "status": Previsto.Status.ABERTO,
-            },
+    if faltando_fixos:
+        Previsto.objects.bulk_create(
+            [
+                Previsto(
+                    fixo=gasto,
+                    competencia=competencia,
+                    descricao=gasto.descricao,
+                    valor=gasto.valor,
+                    vencimento=_dia_no_mes(gasto.dia_vencimento, referencia),
+                    tipo=TipoValor.DESPESA,
+                    categoria_id=gasto.categoria_id,
+                    conta_id=gasto.conta_id,
+                    status=Previsto.Status.ABERTO,
+                )
+                for gasto in faltando_fixos
+            ],
+            ignore_conflicts=True,
         )
 
-    entradas = EntradaFixa.objects.filter(ativo=True).select_related(
-        "categoria", "conta"
-    )
-    for entrada in entradas:
-        Previsto.objects.get_or_create(
-            entrada_fixa=entrada,
-            competencia=competencia,
-            defaults={
-                "descricao": entrada.descricao,
-                "valor": entrada.valor,
-                "vencimento": _dia_no_mes(entrada.dia_recebimento, referencia),
-                "tipo": TipoValor.RECEITA,
-                "categoria": entrada.categoria,
-                "conta": entrada.conta,
-                "status": Previsto.Status.ABERTO,
-            },
+    faltando_entradas = list(
+        EntradaFixa.objects.filter(ativo=True).exclude(
+            previstos__competencia=competencia
         )
+    )
+    if faltando_entradas:
+        Previsto.objects.bulk_create(
+            [
+                Previsto(
+                    entrada_fixa=entrada,
+                    competencia=competencia,
+                    descricao=entrada.descricao,
+                    valor=entrada.valor,
+                    vencimento=_dia_no_mes(entrada.dia_recebimento, referencia),
+                    tipo=TipoValor.RECEITA,
+                    categoria_id=entrada.categoria_id,
+                    conta_id=entrada.conta_id,
+                    status=Previsto.Status.ABERTO,
+                )
+                for entrada in faltando_entradas
+            ],
+            ignore_conflicts=True,
+        )
+
+    transaction.on_commit(lambda comp=competencia: _meses_garantidos.add(comp))
 
 
 def atualizar_previsto_do_mes(

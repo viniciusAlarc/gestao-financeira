@@ -121,12 +121,15 @@ def _nivel(concluidas: int, total: int) -> int | None:
     return PARCIAL
 
 
-def calendario_do_mes(dono, mes: date) -> list[list[DiaDaRotina | None]]:
+def calendario_do_mes(
+    dono, mes: date, tarefas=None
+) -> list[list[DiaDaRotina | None]]:
     """Semanas do mês (domingo a sábado) com o cumprimento de cada dia.
 
     Só entram no total de um dia as tarefas do perfil criadas até aquele dia e
     que valem no dia da semana dele. Conclusão de tarefa de outro perfil nunca
-    entra (G9).
+    entra (G9). Quando `tarefas` já foi carregada pela view, reaproveita sem
+    consultar o banco de novo.
     """
     mes = mes.replace(day=1)
     hoje = timezone.localdate()
@@ -134,12 +137,18 @@ def calendario_do_mes(dono, mes: date) -> list[list[DiaDaRotina | None]]:
         mes.year, mes.month, calendar.monthrange(mes.year, mes.month)[1]
     )
 
-    criacoes = [
-        (tarefa_id, _data_local(momento), dias_semana)
-        for tarefa_id, momento, dias_semana in Tarefa.objects.filter(
-            dono=dono
-        ).values_list("id", "criada_em", "dias_semana")
-    ]
+    if tarefas is not None:
+        criacoes = [
+            (tarefa.id, _data_local(tarefa.criada_em), tarefa.dias_semana)
+            for tarefa in tarefas
+        ]
+    else:
+        criacoes = [
+            (tarefa_id, _data_local(momento), dias_semana)
+            for tarefa_id, momento, dias_semana in Tarefa.objects.filter(
+                dono=dono
+            ).values_list("id", "criada_em", "dias_semana")
+        ]
 
     conclusoes: dict[date, set[int]] = {}
     for data, tarefa_id in ConclusaoTarefa.objects.filter(
@@ -182,11 +191,16 @@ def calendario_do_mes(dono, mes: date) -> list[list[DiaDaRotina | None]]:
     return semanas
 
 
-def detalhe_do_dia(dono, dia: date) -> DetalheDoDia:
+def detalhe_do_dia(dono, dia: date, tarefas=None) -> DetalheDoDia:
     """Tarefas que existiam e valiam no dia, concluídas ou em aberto."""
-    tarefas = [
+    origem_tarefas = (
+        tarefas
+        if tarefas is not None
+        else Tarefa.objects.filter(dono=dono).order_by("id")
+    )
+    tarefas_do_dia = [
         tarefa
-        for tarefa in Tarefa.objects.filter(dono=dono).order_by("id")
+        for tarefa in origem_tarefas
         if _data_local(tarefa.criada_em) <= dia and tarefa.acontece_em(dia)
     ]
     concluidas = set(
@@ -198,6 +212,6 @@ def detalhe_do_dia(dono, dia: date) -> DetalheDoDia:
         data=dia,
         itens=tuple(
             ItemDoDia(tarefa=tarefa, concluida=tarefa.pk in concluidas)
-            for tarefa in tarefas
+            for tarefa in tarefas_do_dia
         ),
     )

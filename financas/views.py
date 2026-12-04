@@ -17,7 +17,7 @@ import requests
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -173,10 +173,10 @@ def inicio(request):
     """
     hoje = timezone.localdate()
     mes = hoje.replace(day=1)
+    mes_seguinte = _mes_seguinte(mes)
 
     # Antes de somar, garante que o mês corrente tem o previsto de cada cadastro
-    # fixo e o plano de cada destinação ativa. Idempotente; o custo é uma
-    # consulta aos cadastros.
+    # fixo e o plano de cada destinação ativa. Idempotente; só cria o que falta.
     garantir_previstos_do_mes()
     garantir_planos_do_mes()
 
@@ -195,8 +195,8 @@ def inicio(request):
     despesas_do_mes = Movimento.objects.filter(
         cancelado=False,
         tipo=TipoValor.DESPESA,
-        data__year=hoje.year,
-        data__month=hoje.month,
+        data__gte=mes,
+        data__lt=mes_seguinte,
         categoria__entra_no_gasto=True,
     )
     gasto_mes = despesas_do_mes.aggregate(total=Sum("valor"))["total"] or ZERO
@@ -216,38 +216,43 @@ def inicio(request):
         )
 
     # Decisão do dono de 2026-11-22: o "previsto em aberto" é o do mês corrente
-    # (só despesas). O aberto de um mês anterior fica no mês dele e não soma aqui.
-    abertas = _previstos_do_mes(mes, tipo=TipoValor.DESPESA).filter(
-        status=Previsto.Status.ABERTO
+    # (só despesas). "Planejado do mês" (2026-11-26): entradas − compromissos −
+    # destinações. Tudo sai de um único aggregate na tabela Previsto.
+    totais_previstos = _previstos_do_mes(mes).aggregate(
+        previsto_aberto=Sum(
+            "valor",
+            filter=Q(tipo=TipoValor.DESPESA, status=Previsto.Status.ABERTO),
+        ),
+        qtd_aberta=Count(
+            "id",
+            filter=Q(tipo=TipoValor.DESPESA, status=Previsto.Status.ABERTO),
+        ),
+        entradas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
+        compromissos=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
     )
-    previsto_aberto = abertas.aggregate(total=Sum("valor"))["total"] or ZERO
-    qtd_aberta = abertas.count()
-    proximas_contas = list(
-        abertas.select_related("categoria").order_by("vencimento", "id")[:5]
+    previsto_aberto = totais_previstos["previsto_aberto"] or ZERO
+    qtd_aberta = totais_previstos["qtd_aberta"] or 0
+    entradas_planejadas = totais_previstos["entradas"] or ZERO
+    compromissos_planejados = totais_previstos["compromissos"] or ZERO
+
+    proximas_contas = (
+        list(
+            _previstos_do_mes(mes, tipo=TipoValor.DESPESA)
+            .filter(status=Previsto.Status.ABERTO)
+            .select_related("categoria")
+            .order_by("vencimento", "id")[:5]
+        )
+        if qtd_aberta
+        else []
     )
 
-    # "Planejado do mês" (decisão de 2026-11-26): as entradas previstas do mês
-    # menos os compromissos e as destinações planejadas. O gasto do mês é o
-    # realizado e não entra aqui. O status `ignorado` é o "Pago" sem movimento
-    # da tela; ele continua no planejado, porque o dinheiro foi resolvido. O
-    # previsto que sai do mês é apagado pela desativação do gasto fixo.
-    entradas_planejadas = (
-        _previstos_do_mes(mes, tipo=TipoValor.RECEITA)
-        .aggregate(total=Sum("valor"))["total"]
-        or ZERO
-    )
-    compromissos_planejados = (
-        _previstos_do_mes(mes, tipo=TipoValor.DESPESA)
-        .aggregate(total=Sum("valor"))["total"]
-        or ZERO
-    )
     planos_do_mes = list(
         PlanoDestinacao.objects.filter(competencia=mes, ativo=True).values_list(
             "destinacao__categoria_id", "valor"
         )
     )
     destinacoes_planejadas = sum((valor for _, valor in planos_do_mes), ZERO)
-    gastos_destinacao = gastos_por_categoria(mes)
+    gastos_destinacao = gastos_por_categoria(mes) if planos_do_mes else {}
     destinacoes_gasto = sum(
         (gastos_destinacao.get(categoria_id, ZERO) for categoria_id, _ in planos_do_mes),
         ZERO,
@@ -257,8 +262,14 @@ def inicio(request):
 
     # Estado vazio (2026-11-28): o cartão de primeiros passos só aparece quando
     # não há lançamento, conta do mês nem plano por categoria.
-    tem_dados = (
-        Movimento.objects.filter(cancelado=False).exists()
+    tem_dados = bool(
+        gasto_mes
+        or entradas_planejadas
+        or compromissos_planejados
+        or planos_do_mes
+        or totais["receitas"]
+        or totais["despesas"]
+        or Movimento.objects.filter(cancelado=False).exists()
         or Previsto.objects.exists()
         or PlanoDestinacao.objects.exists()
     )
@@ -320,18 +331,21 @@ def lancamentos(request):
         )
         return redirect(_url_do_mes("financas:lancamentos", movimento.data))
 
-    movimentos = (
+    mes_seguinte = _mes_seguinte(mes)
+    movimentos = list(
         Movimento.objects.filter(
-            cancelado=False, data__year=mes.year, data__month=mes.month
+            cancelado=False, data__gte=mes, data__lt=mes_seguinte
         )
         .select_related("categoria", "conta", "previsto", "criado_por")
         .order_by("-data", "-id")
     )
-    total_despesas = (
-        movimentos.filter(
-            tipo=TipoValor.DESPESA, categoria__entra_no_gasto=True
-        ).aggregate(total=Sum("valor"))["total"]
-        or ZERO
+    total_despesas = sum(
+        (
+            m.valor
+            for m in movimentos
+            if m.tipo == TipoValor.DESPESA and m.categoria.entra_no_gasto
+        ),
+        ZERO,
     )
     dias = [
         (dia, list(itens))
@@ -652,16 +666,12 @@ def previstos(request):
     ]
     # Totais do mês usados no cabeçalho e no rodapé "Livre no mês" (F3). São os
     # mesmos números da home: entradas − gastos fixos − gastos variáveis.
-    entradas_planejadas_mes = (
-        _previstos_do_mes(mes, tipo=TipoValor.RECEITA)
-        .aggregate(total=Sum("valor"))["total"]
-        or ZERO
+    totais_planejados = _previstos_do_mes(mes).aggregate(
+        entradas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
+        compromissos=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
     )
-    compromissos_planejados_mes = (
-        _previstos_do_mes(mes, tipo=TipoValor.DESPESA)
-        .aggregate(total=Sum("valor"))["total"]
-        or ZERO
-    )
+    entradas_planejadas_mes = totais_planejados["entradas"] or ZERO
+    compromissos_planejados_mes = totais_planejados["compromissos"] or ZERO
     # Agrupamento por urgência (F3): o que está atrasado vem primeiro, depois o
     # que vence nesta semana, o resto e, por fim, o que já foi pago.
     grupos_despesa = [
@@ -963,10 +973,28 @@ def contas(request):
     else:
         form = ContaForm()
 
+    lista_contas = list(Conta.objects.order_by("-padrao", "nome"))
+    if lista_contas:
+        totais_por_conta = {
+            linha["conta_id"]: (
+                (linha["receitas"] or ZERO) - (linha["despesas"] or ZERO)
+            )
+            for linha in Movimento.objects.filter(cancelado=False)
+            .values("conta_id")
+            .annotate(
+                receitas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
+                despesas=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
+            )
+        }
+        for conta in lista_contas:
+            conta._saldo_calculado = conta.saldo_inicial + totais_por_conta.get(
+                conta.pk, ZERO
+            )
+
     return render(
         request,
         "contas.html",
-        {"form": form, "contas": Conta.objects.order_by("-padrao", "nome")},
+        {"form": form, "contas": lista_contas},
     )
 
 
@@ -1160,11 +1188,12 @@ def relatorio(request):
     """
     hoje = timezone.localdate()
     mes = _mes_da_querystring(request)
+    mes_seguinte = _mes_seguinte(mes)
     despesas = Movimento.objects.filter(
         cancelado=False,
         tipo=TipoValor.DESPESA,
-        data__year=mes.year,
-        data__month=mes.month,
+        data__gte=mes,
+        data__lt=mes_seguinte,
         categoria__entra_no_gasto=True,
     )
     movimentos = list(
@@ -1311,7 +1340,7 @@ def rotina(request):
     ]
     concluidas = sum(1 for tarefa in tarefas if tarefa.concluida_hoje)
 
-    semanas = calendario_do_mes(dono, mes_atual)
+    semanas = calendario_do_mes(dono, mes_atual, tarefas=todas)
     for semana in semanas:
         for dia in semana:
             if dia is None:
@@ -1322,7 +1351,9 @@ def rotina(request):
 
     mes_anterior = _mes_anterior(mes_atual)
     mes_seguinte = _mes_seguinte(mes_atual)
-    detalhe = detalhe_do_dia(dono, dia_pedido) if dia_pedido else None
+    detalhe = (
+        detalhe_do_dia(dono, dia_pedido, tarefas=todas) if dia_pedido else None
+    )
 
     return render(
         request,
@@ -1355,19 +1386,55 @@ def rotina(request):
     )
 
 
+def _data_do_post_rotina(request):
+    """Lê `dia` opcional do POST da rotina; vazio usa hoje.
+
+    Retorna `(data, veio_dia)`. Quando `dia` vem preenchido mas é inválido,
+    retorna `(None, True)` para a view recusar com erro.
+    """
+    valor = request.POST.get("dia", "").strip()
+    if not valor:
+        return timezone.localdate(), False
+    try:
+        return date.fromisoformat(valor), True
+    except ValueError:
+        return None, True
+
+
 @login_required
 @require_POST
 @transaction.atomic
 def concluir_tarefa(request, pk):
-    """Marca a tarefa de um perfil real como concluída hoje (idempotente)."""
+    """Marca a tarefa de um perfil real como concluída hoje ou num dia anterior (idempotente)."""
     tarefa = _tarefa_gerenciavel(pk, travar=True)
-    _, criada = ConclusaoTarefa.objects.get_or_create(
-        tarefa=tarefa, data=timezone.localdate()
-    )
-    if criada:
-        messages.success(request, f"Concluída: {tarefa.titulo}")
+    hoje = timezone.localdate()
+    data, veio_dia = _data_do_post_rotina(request)
+    if data is None:
+        messages.error(request, "Data inválida.")
+        return redirect(_url_da_rotina(request.user, tarefa.dono))
+    if data > hoje:
+        messages.error(request, "Não é possível marcar uma tarefa em um dia futuro.")
+        return redirect(_url_da_rotina(request.user, tarefa.dono))
+
+    _, criada = ConclusaoTarefa.objects.get_or_create(tarefa=tarefa, data=data)
+    if data == hoje:
+        if criada:
+            messages.success(request, f"Concluída: {tarefa.titulo}")
+        else:
+            messages.info(request, "Esta tarefa já estava concluída hoje.")
     else:
-        messages.info(request, "Esta tarefa já estava concluída hoje.")
+        if criada:
+            messages.success(
+                request, f"Concluída em {data:%d/%m}: {tarefa.titulo}"
+            )
+        else:
+            messages.info(
+                request, f"Esta tarefa já estava concluída em {data:%d/%m}."
+            )
+    if veio_dia:
+        return redirect(
+            f"{_url_da_rotina(request.user, tarefa.dono, dia=data)}#detalhe-dia"
+        )
     return redirect(_url_da_rotina(request.user, tarefa.dono))
 
 
@@ -1375,15 +1442,38 @@ def concluir_tarefa(request, pk):
 @require_POST
 @transaction.atomic
 def desfazer_conclusao_tarefa(request, pk):
-    """Desmarca a tarefa de hoje, preservando os dias anteriores (idempotente)."""
+    """Desmarca a tarefa de hoje ou de um dia anterior, preservando os demais dias (idempotente)."""
     tarefa = _tarefa_gerenciavel(pk, travar=True)
+    hoje = timezone.localdate()
+    data, veio_dia = _data_do_post_rotina(request)
+    if data is None:
+        messages.error(request, "Data inválida.")
+        return redirect(_url_da_rotina(request.user, tarefa.dono))
+    if data > hoje:
+        messages.error(request, "Não é possível alterar um dia futuro.")
+        return redirect(_url_da_rotina(request.user, tarefa.dono))
+
     apagadas, _ = ConclusaoTarefa.objects.filter(
-        tarefa=tarefa, data=timezone.localdate()
+        tarefa=tarefa, data=data
     ).delete()
-    if apagadas:
-        messages.success(request, f"Reaberta: {tarefa.titulo}")
+    if data == hoje:
+        if apagadas:
+            messages.success(request, f"Reaberta: {tarefa.titulo}")
+        else:
+            messages.info(request, "Esta tarefa já estava em aberto.")
     else:
-        messages.info(request, "Esta tarefa já estava em aberto.")
+        if apagadas:
+            messages.success(
+                request, f"Reaberta em {data:%d/%m}: {tarefa.titulo}"
+            )
+        else:
+            messages.info(
+                request, f"Esta tarefa já estava em aberto em {data:%d/%m}."
+            )
+    if veio_dia:
+        return redirect(
+            f"{_url_da_rotina(request.user, tarefa.dono, dia=data)}#detalhe-dia"
+        )
     return redirect(_url_da_rotina(request.user, tarefa.dono))
 
 
