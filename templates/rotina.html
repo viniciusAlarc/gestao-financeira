@@ -32,22 +32,23 @@
   {% if tarefas %}
   <ul class="movimentos lista-tarefas">
     {% for tarefa in tarefas %}
-    <li class="movimento-compacto tarefa{% if tarefa.concluida_hoje %} tarefa-concluida{% endif %}">
+    <li class="movimento-compacto tarefa{% if tarefa.concluida_hoje %} tarefa-concluida{% elif tarefa.atrasada_hoje %} tarefa-atrasada{% endif %}">
       {% if tarefa.concluida_hoje %}
       <form method="post" action="{% url 'financas:desfazer_conclusao_tarefa' tarefa.pk %}" class="check-tarefa">
         {% csrf_token %}
         <input type="checkbox" id="tarefa-{{ tarefa.pk }}" checked onchange="this.form.submit()" aria-label="Desmarcar: {{ tarefa.titulo }}">
-        <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
+        <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo">{% if tarefa.horario %}<span class="tarefa-horario">{{ tarefa.horario|time:"H:i" }}</span>{% endif %}<span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
         <noscript><button type="submit" class="acao">Desmarcar</button></noscript>
       </form>
       {% else %}
       <form method="post" action="{% url 'financas:concluir_tarefa' tarefa.pk %}" class="check-tarefa">
         {% csrf_token %}
         <input type="checkbox" id="tarefa-{{ tarefa.pk }}" onchange="this.form.submit()" aria-label="Concluir: {{ tarefa.titulo }}">
-        <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
+        <label for="tarefa-{{ tarefa.pk }}" class="check-tarefa-rotulo">{% if tarefa.horario %}<span class="tarefa-horario">{{ tarefa.horario|time:"H:i" }}</span>{% endif %}<span class="movimento-descricao">{{ tarefa.titulo }}</span></label>
         <noscript><button type="submit" class="acao">Concluir</button></noscript>
       </form>
       {% endif %}
+      {% if tarefa.atrasada_hoje %}<span class="estado estado-atraso">Atrasada</span>{% endif %}
       <a class="acao" href="{% url 'financas:editar_tarefa' tarefa.pk %}" aria-label="Editar tarefa {{ tarefa.titulo }}">Editar</a>
     </li>
     {% endfor %}
@@ -70,7 +71,7 @@
       <li class="movimento-compacto tarefa">
         <span class="movimento-descricao">
           <span>{{ tarefa.titulo }}</span>
-          <span class="tarefa-dias">{{ tarefa.dias_rotulo }}</span>
+          <span class="tarefa-dias">{% if tarefa.horario %}{{ tarefa.horario|time:"H:i" }} · {% endif %}{{ tarefa.dias_rotulo }}</span>
         </span>
         <a class="acao" href="{% url 'financas:editar_tarefa' tarefa.pk %}" aria-label="Editar tarefa {{ tarefa.titulo }}">Editar</a>
       </li>
@@ -89,6 +90,9 @@
     <label for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
     {{ form.titulo }}
     {% if form.titulo.errors %}<p class="erro" id="{{ form.titulo.auto_id }}_error" role="alert">{{ form.titulo.errors|join:" " }}</p>{% endif %}
+    <label for="{{ form.horario.id_for_label }}">{{ form.horario.label }}</label>
+    {{ form.horario }}
+    {% if form.horario.errors %}<p class="erro" id="{{ form.horario.auto_id }}_error" role="alert">{{ form.horario.errors|join:" " }}</p>{% endif %}
     {% include "_campo_dias_semana.html" %}
     <button type="submit" class="botao-primario">Adicionar tarefa</button>
   </form>
@@ -166,7 +170,7 @@
         {% csrf_token %}
         <input type="hidden" name="dia" value="{{ detalhe.data|date:'Y-m-d' }}">
         <input type="checkbox" id="detalhe-tarefa-{{ item.tarefa.pk }}" checked onchange="this.form.submit()" aria-label="Desmarcar em {{ detalhe.data|date:'d/m/Y' }}: {{ item.tarefa.titulo }}">
-        <label for="detalhe-tarefa-{{ item.tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ item.tarefa.titulo }}</span></label>
+        <label for="detalhe-tarefa-{{ item.tarefa.pk }}" class="check-tarefa-rotulo">{% if item.tarefa.horario %}<span class="tarefa-horario">{{ item.tarefa.horario|time:"H:i" }}</span>{% endif %}<span class="movimento-descricao">{{ item.tarefa.titulo }}</span></label>
         <noscript><button type="submit" class="acao">Desmarcar</button></noscript>
       </form>
       {% else %}
@@ -174,7 +178,7 @@
         {% csrf_token %}
         <input type="hidden" name="dia" value="{{ detalhe.data|date:'Y-m-d' }}">
         <input type="checkbox" id="detalhe-tarefa-{{ item.tarefa.pk }}" onchange="this.form.submit()" aria-label="Concluir em {{ detalhe.data|date:'d/m/Y' }}: {{ item.tarefa.titulo }}">
-        <label for="detalhe-tarefa-{{ item.tarefa.pk }}" class="check-tarefa-rotulo"><span class="movimento-descricao">{{ item.tarefa.titulo }}</span></label>
+        <label for="detalhe-tarefa-{{ item.tarefa.pk }}" class="check-tarefa-rotulo">{% if item.tarefa.horario %}<span class="tarefa-horario">{{ item.tarefa.horario|time:"H:i" }}</span>{% endif %}<span class="movimento-descricao">{{ item.tarefa.titulo }}</span></label>
         <noscript><button type="submit" class="acao">Concluir</button></noscript>
       </form>
       {% endif %}

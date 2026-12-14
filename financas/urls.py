@@ -75,11 +75,11 @@ urlpatterns = [
         name="excluir_tarefa",
     ),
     path(
-        "tarefas/importar-efi/",
-        views.importar_efi_tarefa,
-        name="importar_efi_tarefa",
+        "tarefas/importar-pluggy/",
+        views.importar_pluggy_tarefa,
+        name="importar_pluggy_tarefa",
     ),
-    path("atualizar-efi/", views.atualizar_efi, name="atualizar_efi"),
+    path("atualizar-pluggy/", views.atualizar_pluggy, name="atualizar_pluggy"),
     path("contas/", views.contas, name="contas"),
     path("contas/<int:pk>/editar/", views.editar_conta, name="editar_conta"),
     path(

@@ -178,24 +178,23 @@ python manage.py collectstatic --noinput
 
 E **Reload** na aba Web. O PythonAnywhere não recarrega sozinho.
 
-## Importação automática (GitHub Actions)
+## Importação automática (Pluggy / Meu Pluggy)
 
-O app no PythonAnywhere não fala com o Efí (sem certificado de cliente). O coletor
-`scripts/efi_coletor.py`, no workflow `.github/workflows/importar-efi.yml`, roda quando o botão
-"Atualizar agora" do app pede (via API do GitHub) ou por `workflow_dispatch`, lê os Pix recebidos e
-enviados da conta de produção e POSTa em `POST /tarefas/importar-efi/`. O endpoint exige o header
-`X-Import-Token` igual a `IMPORT_TOKEN` e grava na conta de `EFI_CONTA`, pulando o que for anterior
-a `EFI_DATA_CORTE`.
+A Pluggy não exige certificado de cliente e `api.pluggy.ai` está na allowlist gratuita do
+PythonAnywhere, então o próprio app fala direto com a API:
 
-- No `.env` do servidor: `IMPORT_TOKEN`, `EFI_CONTA`, `EFI_DATA_CORTE` e `GITHUB_TOKEN` (token fino
-  do GitHub com Actions: write neste repositório, usado pelo botão).
-- No GitHub: secrets `IMPORT_TOKEN`, `EFI_CLIENT_ID`, `EFI_CLIENT_SECRET` e `EFI_CERT_P12_BASE64`
-  (certificado de produção em base64) e, se o `.p12` tiver senha, `EFI_CERT_SENHA`.
-- O botão "Atualizar agora" fica na seção do saldo do Início e mostra "Atualização iniciada"; os
-  lançamentos chegam em até um minuto. Sem o app, **Actions → Importar Efí → Run workflow**.
+- **Botão "Atualizar agora" (no Início):** chama `POST /atualizar-pluggy/`, que executa
+  `importar_pluggy` (últimos 7 dias) para a conta de `IMPORT_CONTA` e volta para o Início com a
+  confirmação.
+- **Rotina automática 2x ao dia:** o workflow `.github/workflows/importar-pluggy.yml` (10:00 e
+  19:00 UTC, ou à mão por `workflow_dispatch`) faz `POST /tarefas/importar-pluggy/` com o header
+  `X-Import-Token` igual a `IMPORT_TOKEN`.
+- **No `.env` do servidor:** `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID`,
+  `IMPORT_CONTA` e `IMPORT_TOKEN`.
+- **No GitHub:** secret `IMPORT_TOKEN` (o mesmo do `.env` do servidor).
 
-O endpoint responde `403` sem o token e `500` se a conta não estiver configurada. A importação é
-idempotente pelo `endToEndId`/`rtrId`.
+O endpoint responde `403` sem o token e `500` se `IMPORT_CONTA` não estiver configurada. A
+importação é idempotente pelo `id` da transação na Pluggy (`Movimento.id_externo`).
 
 ## Backup (obrigatório a partir de agora)
 

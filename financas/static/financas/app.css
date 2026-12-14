@@ -1105,7 +1105,26 @@ a {
   white-space: normal;
 }
 
+.tarefa-horario {
+  flex-shrink: 0;
+  color: var(--texto-suave);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tarefa-atrasada .tarefa-horario {
+  color: var(--negativo);
+  font-weight: 600;
+}
+
 .tarefa-concluida .movimento-descricao {
+  color: var(--texto-suave);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.tarefa-concluida .tarefa-horario {
   color: var(--texto-suave);
   text-decoration: line-through;
   text-decoration-thickness: 1px;

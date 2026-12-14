@@ -521,7 +521,7 @@ class Previsto(models.Model):
 
 
 class Tarefa(models.Model):
-    """Tarefa da rotina diária de uma pessoa (2026-11-22; dias em 2026-11-29).
+    """Tarefa da rotina diária de uma pessoa (2026-11-22; dias em 2026-11-29; horário em 2026-12-08).
 
     A rotina é a mesma lista todo dia: a tarefa não é recriada e o check não mora
     nela. Quem diz "concluída hoje" é `ConclusaoTarefa`, com uma linha por dia.
@@ -532,6 +532,10 @@ class Tarefa(models.Model):
     domingo), sem separador. O padrão "0123456" mantém as tarefas antigas como
     diárias. Dia fora da tarefa não entra na lista de hoje nem na conta do
     calendário, então sábado e domingo de uma tarefa de dias úteis ficam neutros.
+
+    `horario` é opcional: tarefas com horário aparecem primeiro em ordem
+    cronológica e recebem destaque visual se ainda estiverem em aberto depois do
+    horário no dia de hoje; tarefas sem horário ficam no final na ordem de criação.
     """
 
     DIAS_DA_SEMANA = (
@@ -551,13 +555,19 @@ class Tarefa(models.Model):
         verbose_name="dono",
     )
     titulo = models.CharField("título", max_length=120)
+    horario = models.TimeField(
+        "horário",
+        null=True,
+        blank=True,
+        help_text="Opcional. Tarefas com horário aparecem primeiro, em ordem.",
+    )
     dias_semana = models.CharField(
         "dias da semana", max_length=7, default="0123456"
     )
     criada_em = models.DateTimeField("criada em", auto_now_add=True)
 
     class Meta:
-        ordering = ["id"]
+        ordering = [models.F("horario").asc(nulls_last=True), "id"]
         verbose_name = "tarefa"
         verbose_name_plural = "tarefas"
 

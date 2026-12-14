@@ -4,20 +4,19 @@ Fase 2 do plano (2026-11-01): a tela inicial responde, sem esforço, "quanto ten
 quanto gastei neste mês e o que está comprometido à frente".
 """
 
-import json
 import os
 import secrets
 from datetime import date, timedelta
 from decimal import Decimal
+from io import StringIO
 from itertools import groupby
 from operator import attrgetter
 
-import requests
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.management import call_command
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q, Sum
+from django.db.models import Count, Exists, F, OuterRef, Q, Sum
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -47,7 +46,6 @@ from .gastos_fixos import (
     atualizar_previsto_do_mes,
     garantir_previstos_do_mes,
 )
-from .importacao_efi import data_de_corte, importar_pix
 from .models import (
     Categoria,
     ConclusaoTarefa,
@@ -65,7 +63,6 @@ from .rotina import calendario_do_mes, detalhe_do_dia, perfis_reais
 from .templatetags.financas_extra import dinheiro
 
 ZERO = Decimal("0.00")
-REPO_PADRAO = "viniciusAlarc/gestao-financeira"
 
 
 def _mes_de_valor(valor):
@@ -1330,11 +1327,18 @@ def rotina(request):
                 ConclusaoTarefa.objects.filter(tarefa=OuterRef("pk"), data=hoje)
             )
         )
-        .order_by("id")
+        .order_by(F("horario").asc(nulls_last=True), "id")
     )
     # Só é pendência hoje a tarefa cujo dia da semana está marcado nela; as
     # demais ficam na seção recolhida "Outros dias", para não perder o Editar.
     tarefas = [tarefa for tarefa in todas if tarefa.acontece_em(hoje)]
+    agora = timezone.localtime().time()
+    for tarefa in tarefas:
+        tarefa.atrasada_hoje = bool(
+            tarefa.horario
+            and not tarefa.concluida_hoje
+            and agora > tarefa.horario
+        )
     outras_tarefas = [
         tarefa for tarefa in todas if not tarefa.acontece_em(hoje)
     ]
@@ -1512,113 +1516,69 @@ def excluir_tarefa(request, pk):
 
 @csrf_exempt
 @require_POST
-def importar_efi_tarefa(request):
-    """Recebe os Pix lidos pelo coletor do GitHub Actions e importa (Fase 2).
+def importar_pluggy_tarefa(request):
+    """Dispara o `importar_pluggy` para a rotina do GitHub Actions.
 
-    O app no PythonAnywhere não fala com o Efí: toda chamada exige certificado de
-    cliente (mTLS) e o PythonAnywhere não suporta. Quem chama a API é o coletor
-    (`scripts/efi_coletor.py`), que POSTa aqui o JSON normalizado
-    `{"recebidos": [...], "enviados": [...]}`. A autenticação é o token do
-    header `X-Import-Token`, comparado com `IMPORT_TOKEN`; a conta de destino vem
-    de `EFI_CONTA`. Sem login e sem CSRF, porque não há sessão.
+    O chamador é um cron, não uma pessoa: a autenticação é o token do header
+    `X-Import-Token`, comparado com `IMPORT_TOKEN` do ambiente. A conta de
+    destino vem de `IMPORT_CONTA`. Sem login e sem CSRF, porque não há sessão.
     """
     token = os.getenv("IMPORT_TOKEN", "").strip()
     recebido = request.headers.get("X-Import-Token", "").strip()
     if not token or not secrets.compare_digest(token, recebido):
         return JsonResponse({"erro": "não autorizado"}, status=403)
 
-    nome_conta = os.getenv("EFI_CONTA", "").strip()
-    if not nome_conta:
-        return JsonResponse({"erro": "EFI_CONTA não configurada"}, status=500)
-    conta = Conta.objects.filter(nome=nome_conta).first()
-    if conta is None:
-        return JsonResponse(
-            {"erro": f"conta não encontrada: {nome_conta}"}, status=500
-        )
+    conta = os.getenv("IMPORT_CONTA", "").strip()
+    if not conta:
+        return JsonResponse({"erro": "IMPORT_CONTA não configurada"}, status=500)
 
+    # A rotina é incremental: a Pluggy relê os últimos 4 a 7 dias, então pedir
+    # 7 dias basta e evita reprocessar todo o histórico a cada execução.
+    desde = (timezone.localdate() - timedelta(days=7)).isoformat()
+    saida = StringIO()
     try:
-        corpo = json.loads(request.body or b"{}")
-    except (ValueError, UnicodeDecodeError):
-        return JsonResponse({"erro": "corpo não é JSON válido"}, status=400)
-    if not isinstance(corpo, dict):
-        return JsonResponse({"erro": "corpo precisa ser um objeto JSON"}, status=400)
-
-    recebidos = corpo.get("recebidos")
-    enviados = corpo.get("enviados")
-    if not isinstance(recebidos, list) or not isinstance(enviados, list):
-        return JsonResponse(
-            {"erro": "recebidos e enviados precisam ser listas"}, status=400
+        call_command(
+            "importar_pluggy",
+            conta=conta,
+            desde=desde,
+            stdout=saida,
+            stderr=saida,
         )
-
-    try:
-        corte = data_de_corte()
-    except ValueError as erro:
+    except Exception as erro:
         return JsonResponse({"erro": str(erro)}, status=500)
-
-    relatorio = importar_pix(recebidos, enviados, conta, data_corte=corte)
-    return JsonResponse(
-        {
-            "ok": not relatorio.erros,
-            "criados": len(relatorio.criados),
-            "pulados": len(relatorio.pulados),
-            "erros": [
-                {"id": erro.id_pix, "motivo": erro.motivo}
-                for erro in relatorio.erros
-            ],
-        }
-    )
+    return JsonResponse({"ok": True, "resumo": saida.getvalue()})
 
 
 @login_required
 @require_POST
-def atualizar_efi(request):
-    """Pede ao GitHub para rodar o coletor do Efí e volta para o Início.
+def atualizar_pluggy(request):
+    """Roda o `importar_pluggy` direto do app (botão "Atualizar agora") e volta para o Início.
 
-    O app no PythonAnywhere não fala com o Efí (sem certificado de cliente),
-    então o botão dispara o workflow que faz a coleta. O token do GitHub fica no
-    `.env` (`GITHUB_TOKEN`), com permissão só de disparar Actions neste
-    repositório. A importação em si chega pelo endpoint `/tarefas/importar-efi/`.
+    A Pluggy não exige certificado de cliente (mTLS) e `api.pluggy.ai` está na
+    allowlist gratuita do PythonAnywhere, então o app fala direto com a API sem
+    intermediário. A conta de destino vem de `IMPORT_CONTA`.
     """
-    token = os.getenv("GITHUB_TOKEN", "").strip()
-    if not token:
+    conta = os.getenv("IMPORT_CONTA", "").strip()
+    if not conta:
         messages.error(
             request,
-            "A atualização não está configurada: falta o GITHUB_TOKEN no servidor.",
+            "A atualização não está configurada: falta definir IMPORT_CONTA no servidor.",
         )
         return redirect("financas:inicio")
 
-    repo = os.getenv("GITHUB_REPO", "").strip() or REPO_PADRAO
-    workflow = os.getenv("GITHUB_WORKFLOW", "").strip() or "importar-efi.yml"
-    ref = os.getenv("GITHUB_REF", "").strip() or "main"
-    url = (
-        f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
-    )
+    desde = (timezone.localdate() - timedelta(days=7)).isoformat()
+    saida = StringIO()
     try:
-        resposta = requests.post(
-            url,
-            json={"ref": ref},
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
-            timeout=15,
+        call_command(
+            "importar_pluggy",
+            conta=conta,
+            desde=desde,
+            stdout=saida,
+            stderr=saida,
         )
-    except requests.RequestException:
-        messages.error(
-            request, "Não foi possível falar com o GitHub agora. Tente de novo."
-        )
+    except Exception as erro:
+        messages.error(request, f"Não foi possível atualizar agora: {erro}")
         return redirect("financas:inicio")
 
-    if resposta.status_code not in (201, 204):
-        messages.error(
-            request, f"O GitHub recusou o pedido (HTTP {resposta.status_code})."
-        )
-        return redirect("financas:inicio")
-
-    messages.success(
-        request,
-        "Atualização iniciada. Os lançamentos aparecem em até um minuto; "
-        "recarregue a tela.",
-    )
+    messages.success(request, "Extrato atualizado pela Pluggy.")
     return redirect("financas:inicio")

@@ -116,7 +116,7 @@ class PlanoDestinacaoAdmin(admin.ModelAdmin):
 
 @admin.register(Tarefa)
 class TarefaAdmin(admin.ModelAdmin):
-    list_display = ("titulo", "dono", "criada_em")
+    list_display = ("titulo", "horario", "dono", "criada_em")
     list_filter = ("dono",)
     search_fields = ("titulo",)
 

@@ -115,17 +115,16 @@ agora" no app (o agendamento de 30 minutos saiu). O saldo do Início soma só as
    e `client_secret` vivem só no `.env`, que o `.gitignore` bloqueia. Não imprimir valor em
    terminal, log, print ou resposta: referenciar o nome da variável.
 2. **Dado financeiro é dado pessoal.** Extrato, saldo e transação não vão para serviço externo,
-   IA de terceiro ou web sem decisão explícita do dono (G20). **Decisão do dono em 2026-11-29:** a
-   integração usa a **API Pix do Efí**, somente leitura (a Pluggy foi removida). Na coleta, o dado
-   passa em memória pelo runner do GitHub Actions, com a decisão registrada no documento 04.
-   **O assistente (DeepSeek, Claude) lê e escreve o código, nunca o dado real:** não abrir
-   `db.sqlite3`, extrato, `.env` nem dump do banco, nem colar dado real em teste (decisão do dono,
-   2026-11-01). Teste usa dado inventado.
+   IA de terceiro ou web sem decisão explícita do dono (G20). **Decisão do dono em 2026-12-08:** o
+   Efí Bank foi descontinuado (conta bloqueada sem aviso) e o app voltou para a **Pluggy / Meu
+   Pluggy** (Open Finance, uso pessoal gratuito, contas CPF). **O assistente lê e escreve o código,
+   nunca o dado real:** não abrir `db.sqlite3`, extrato, `.env` nem dump do banco, nem colar dado
+   real em teste (decisão do dono, 2026-11-01). Teste usa dado inventado.
 3. **Ação irreversível espera o dono (G3).** Baixar e ativar certificado, criar integração no
    Internet Banking, conectar conta no provedor de Open Finance, mexer em servidor ou em banco:
    mostrar o comando e o efeito, e esperar o "pode".
-4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos do Efí seguem a documentação
-   oficial (`dev.efipay.com.br`); rota ou campo fora da doc oficial é retrabalho, não iniciativa.
+4. **Não inventar endpoint nem campo (G1).** Os caminhos e campos da Pluggy seguem a documentação
+   oficial (`docs.pluggy.ai`); rota ou campo fora da doc oficial é retrabalho, não iniciativa.
 5. **Testes (G4).** Rodar `.venv/bin/python manage.py test` antes e depois de mexer no modelo.
    Linha de base em 2026-11-03: 62 testes; em 2026-11-30 a suíte está em 443, todos passando.
 6. **Idioma:** conversa e documentação em pt-BR; código, nome de lib e termo técnico no original.
@@ -147,27 +146,24 @@ Nunca escrever chave no código (G13).
 
 ### Integração com o banco (fase 7)
 
-O caminho é o **Efí Bank pela API Pix**; a Pluggy foi removida em 2026-11-29. O PythonAnywhere não
-faz certificado de cliente (mTLS), então o app **não chama a Efí**: o coletor
-`scripts/efi_coletor.py` roda no GitHub Actions (pelo botão "Atualizar agora" no app ou à mão na
-aba Actions), autentica com o certificado e as credenciais dos secrets, lê os Pix recebidos e
-enviados e POSTa em
-`POST /tarefas/importar-efi/`. O cliente (`financas/efi_api.py`), o importador
-(`importacao_efi.py`) e o comando `importar_efi` estão testados. A conta de destino vem de
-`EFI_CONTA`, a data mínima da importação de `EFI_DATA_CORTE` e o token do endpoint de `IMPORT_TOKEN`.
+O caminho é a **Pluggy pelo Open Finance (Meu Pluggy, uso pessoal gratuito)** — o Efí Bank foi
+descontinuado e removido em 2026-12-08 (preservando `Origem.EFI` no modelo e o histórico já
+importado). Como a Pluggy não exige mTLS e `api.pluggy.ai` está na allowlist do PythonAnywhere, o
+próprio app chama a API direto (`financas/pluggy_api.py`, `financas/importacao_pluggy.py`, comando
+`importar_pluggy`). A conta de destino vem de `IMPORT_CONTA`, o item de `PLUGGY_ITEM_ID` e o token
+da rotina de `IMPORT_TOKEN`.
 
 ### Importação
 
-O comando `importar_efi` (com `--dry-run` e `--conferir-saldo`) lê a Efí dia a dia e grava
-`Movimento` com `origem=efi`. A idempotência é por `Movimento.id_externo` (`endToEndId`/`rtrId`).
-O histórico importado pela Pluggy fica no banco: `Origem.PLUGGY` continua no modelo, como `INTER`.
-A coleta é disparada pelo botão "Atualizar agora" (`financas/views.py`, `atualizar_efi`), que usa o
-`GITHUB_TOKEN` do `.env` (token fino com Actions: write neste repositório), ou à mão na aba Actions.
-O Pix recebido não traz o pagador: o payload real só tem `endToEndId`, `valor`, `chave` e
-`horario`. A descrição cai em "Pix recebido", a categoria ativa cujo nome começa com "Pix recebid"
-é usada automaticamente quando existe, e o dono categoriza e descreve o lançamento importado na
-tela de detalhe (`categorizar_movimento`), sem mexer no valor e na data. O enviado traz o
-`favorecido` porque o Efí iniciou o pagamento; o recebido não tem o pagador no dado do Pix.
+O comando `importar_pluggy` (com `--dry-run`, `--desde`, `--ate` e `--pluggy-conta`) lê o extrato
+da conta bancária no Meu Pluggy e grava `Movimento` com `origem=pluggy` (só `POSTED`; `PENDING` é
+pulado). A idempotência é por `Movimento.id_externo` (`id` da transação na Pluggy). O histórico
+importado pelo Efí e pelo Inter fica no banco: `Origem.EFI` e `Origem.INTER` continuam no modelo.
+A importação roda pelo botão **"Atualizar agora"** (`POST /atualizar-pluggy/`, direto no app, últimos
+7 dias) e pela rotina automática 2x ao dia no GitHub Actions (`.github/workflows/importar-pluggy.yml`,
+chamando `POST /tarefas/importar-pluggy/`). O importador mapeia as 23 categorias da Pluggy + regras
+por descrição, e o dono pode ajustar categoria e descrição na tela de detalhe
+(`categorizar_movimento`), sem mexer no valor e na data.
 
 ## Onde este projeto roda (desenvolvimento no WSL; produção no PythonAnywhere)
 

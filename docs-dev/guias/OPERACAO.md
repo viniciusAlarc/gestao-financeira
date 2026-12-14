@@ -51,8 +51,8 @@ do dono no Windows.
 
 ## Preparar o `.env` pelo celular (um comando)
 
-O `.env` é **do dono**: fica fora do git (`.gitignore`) e é onde ficam as credenciais da Efí e o
-token da coleta. O script abaixo só cuida da linha do celular: **não cria nem imprime segredo** e
+O `.env` é **do dono**: fica fora do git (`.gitignore`) e é onde ficam as credenciais da Pluggy e o
+token da rotina automática. O script abaixo só cuida da linha do celular: **não cria nem imprime segredo** e
 não mostra nenhum outro valor do arquivo (G13).
 
 Na raiz do projeto:
@@ -100,8 +100,8 @@ Se algo falhar no caminho, a tabela "Quando alguma coisa não sobe" tem os sinto
 - `ALLOWED_HOSTS` vem de `DJANGO_ALLOWED_HOSTS` no `.env`; sem ela vale `localhost,127.0.0.1`.
   Para o celular alcançar, o script e o passo a passo estão em "Preparar o `.env` pelo celular" e
   "Checklist de 5 minutos no primeiro celular".
-- `.env` com as variáveis da Efí (`EFI_CONTA`, `EFI_DATA_CORTE` e `IMPORT_TOKEN`) é necessário
-  para a coleta automática.
+- `.env` com as variáveis da Pluggy (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID`,
+  `IMPORT_CONTA` e `IMPORT_TOKEN`) é necessário para a importação e para o botão "Atualizar agora".
 
 ## Instalar o PWA no celular
 

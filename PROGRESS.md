@@ -3,6 +3,40 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-08 — Horário opcional nas tarefas da rotina
+
+**Pedidos do dono:**
+1. Permitir definir um horário ao criar (e editar) tarefas da rotina, de forma opcional (tarefas já criadas continuam sem horário).
+2. Ordenar as tarefas por horário primeiro (ordem cronológica) e deixar as sem horário no final na ordem de criação.
+3. Destacar visualmente na lista de hoje quando uma tarefa com horário já passou da hora local atual sem estar concluída.
+
+**Mudou:**
+- `financas/models.py` e `financas/migrations/0012_tarefa_horario.py`: adicionado o campo `Tarefa.horario` (`TimeField`, `null=True, blank=True`) e atualizado `Meta.ordering` para `[models.F("horario").asc(nulls_last=True), "id"]`. Migration gerada e aplicada no banco do PC em 08/12 com autorização do dono (G3).
+- `financas/forms.py` e `financas/admin.py`: `TarefaForm` passou a incluir `"horario"` com rótulo `"Horário (opcional)"`, widget `<input type="time">` (`format="%H:%M"`) e `aria-describedby` em erro; `TarefaAdmin.list_display` passou a exibir `"horario"`.
+- `financas/views.py` e `financas/rotina.py`: a view `rotina` e `detalhe_do_dia` ordenam as tarefas com `F("horario").asc(nulls_last=True), "id"`. Na lista de hoje, a view calcula `atrasada_hoje` comparando `timezone.localtime().time() > tarefa.horario` quando a tarefa tem horário e não está concluída.
+- `templates/rotina.html`, `templates/editar_tarefa.html` e `financas/static/financas/app.css`: exibido o campo de horário nos formulários de criação e edição, mostrado `HH:MM` na lista de hoje, em "Outros dias" e no detalhe do dia do histórico, e aplicado o destaque de atraso (`.tarefa-atrasada .tarefa-horario` + badge `.estado.estado-atraso` com o texto "Atrasada", sem filete colorido em aresta; G19).
+- `financas/test_horario_tarefa.py`: 8 testes novos cobrindo criação opcional, validação de horário inválido, pré-preenchimento `HH:MM` e remoção na edição, ordenação nas três listas (hoje, "Outros dias" e detalhe do histórico) e destaque de atraso.
+
+**Testes:** 434 testes, todos verdes (linha de base: 426 + 8 novos).
+
+**Falta conferir na vila:** testar no app local (criar/editar uma tarefa com horário e outra sem, e conferir a ordenação e o destaque "Atrasada" após passar do horário) e aplicar a migration `0012_tarefa_horario` no servidor após o deploy.
+
+## 2026-12-08 — Retorno à Pluggy (Meu Pluggy) e remoção do código do Efí Bank
+
+**Decisão do dono:** descontinuar o Efí Bank (conta bloqueada sem aviso prévio) e voltar para a **Pluggy / Meu Pluggy** (Open Finance, uso pessoal gratuito, contas CPF), mantendo todas as evoluções feitas depois (reestruturação de UX, navegação com HTMX, performance e rotina editável em dias anteriores). Escopo fechado: 1 conta CPF (`PLUGGY_ITEM_ID` + `IMPORT_CONTA`), botão **"Atualizar agora"** chamando a Pluggy direto do app, rotina automática 2x/dia no GitHub Actions e remoção do código do Efí preservando `Origem.EFI` no modelo e o histórico no banco (G3).
+
+**Mudou:**
+- Restaurados do histórico (`ebc3d7d~1`): `financas/pluggy_api.py`, `financas/importacao_pluggy.py`, `financas/management/commands/importar_pluggy.py`, `financas/test_pluggy_api.py`, `financas/test_importacao_pluggy.py` e `.github/workflows/importar-pluggy.yml`.
+- `financas/views.py`, `financas/urls.py` e `templates/inicio.html`: restaurado `POST /tarefas/importar-pluggy/` (`importar_pluggy_tarefa`, autenticado por `X-Import-Token`) e trocado o botão **"Atualizar agora"** para `POST /atualizar-pluggy/` (`atualizar_pluggy`), rodando `importar_pluggy` direto do app (últimos 7 dias, sem precisar de `GITHUB_TOKEN`).
+- `financas/rotina.py`: `USUARIOS_TECNICOS` voltou a importar `USUARIO_TECNICO` de `importacao_pluggy`, mantendo `"Efí"` e `"Inter"` excluídos do seletor de perfis.
+- `financas/tests.py` e `financas/test_atualizar_pluggy.py`: restaurada `ImportarPluggyTarefaTests` e criados 4 testes para o botão `atualizar_pluggy` (login, `IMPORT_CONTA` ausente, sucesso e erro).
+- Removidos: `financas/efi_api.py`, `financas/importacao_efi.py`, `financas/management/commands/importar_efi.py`, `scripts/efi_coletor.py`, `.github/workflows/importar-efi.yml`, `financas/test_atualizar_efi.py`, `financas/test_coletor_efi.py` e `financas/test_importacao_efi.py`. `Movimento.Origem.EFI` e a migration `0010` permanecem intactos para preservar o histórico no banco (G3).
+- Documentação atualizada: `.env.example`, `AGENTS.md`, `PENDENCIAS.md`, `docs-dev/guias/OPERACAO.md` e `docs-dev/a-codar/03-deploy-pythonanywhere.md`.
+
+**Testes:** 426 testes, todos verdes (linha de base antes da troca: 453; saíram os testes do Efí e voltaram os da Pluggy + os 4 novos do `atualizar_pluggy`).
+
+**Falta conferir na vila:** preencher `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID` e `IMPORT_CONTA` no `.env` (local e PythonAnywhere), rodar `importar_pluggy --dry-run` no PC e testar o botão **"Atualizar agora"** no Início após o deploy.
+
 ## 2026-12-02 — Navegação com HTMX (hx-boost), feedback imediato no celular e cache mensal
 
 **Pedido do dono:** ao trocar de aba no menu pelo celular em produção, a navegação ainda parecia meio lenta; aplicar a Etapa 1 (HTMX `hx-boost`, feedback imediato de toque e cache mensal em memória).

@@ -505,7 +505,7 @@ class PrevistoForm(forms.ModelForm):
 
 
 class TarefaForm(forms.ModelForm):
-    """Título e dias da tarefa; o dono vem do perfil visto, nunca do formulário.
+    """Título, horário opcional e dias da tarefa; o dono vem do perfil visto, nunca do formulário.
 
     Os dias chegam como lista de strings do CheckboxSelectMultiple e são
     gravados em ordem ISO, sem separador ("12345"). Pelo menos um dia é
@@ -521,8 +521,8 @@ class TarefaForm(forms.ModelForm):
 
     class Meta:
         model = Tarefa
-        fields = ["titulo", "dias_semana"]
-        labels = {"titulo": "Tarefa"}
+        fields = ["titulo", "horario", "dias_semana"]
+        labels = {"titulo": "Tarefa", "horario": "Horário (opcional)"}
         widgets = {
             "titulo": forms.TextInput(
                 attrs={
@@ -530,18 +530,23 @@ class TarefaForm(forms.ModelForm):
                     "autocomplete": "off",
                     "placeholder": "Ex.: tomar água",
                 }
-            )
+            ),
+            "horario": forms.TimeInput(
+                format="%H:%M",
+                attrs={"class": "campo", "type": "time"},
+            ),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.initial["dias_semana"] = sorted(self.instance.dias, key=int)
-        campo = self["dias_semana"]
-        if campo.errors:
-            campo.field.widget.attrs["aria-describedby"] = (
-                f"{campo.auto_id}_error"
-            )
+        for nome in ("horario", "dias_semana"):
+            campo = self[nome]
+            if campo.errors:
+                campo.field.widget.attrs["aria-describedby"] = (
+                    f"{campo.auto_id}_error"
+                )
 
     def clean_dias_semana(self):
         """Normaliza a lista escolhida para a string ordenada do modelo."""

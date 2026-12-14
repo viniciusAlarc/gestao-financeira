@@ -20,15 +20,16 @@ from dataclasses import dataclass
 from datetime import date
 
 from django.contrib.auth import get_user_model
+from django.db.models import F
 from django.utils import timezone
 
-from .importacao_efi import USUARIO_TECNICO as USUARIO_TECNICO_EFI
+from .importacao_pluggy import USUARIO_TECNICO as USUARIO_TECNICO_PLUGGY
 from .models import ConclusaoTarefa, Tarefa
 
-# Usernames que assinam importação e nunca são pessoas. O "Pluggy" e o "Inter"
-# são históricos (movimentos importados antes da troca de 2026-11-29); o "Efí"
-# é o atual.
-USUARIOS_TECNICOS = {USUARIO_TECNICO_EFI, "Pluggy", "Inter"}
+# Usernames que assinam importação e nunca são pessoas. O "Efí" e o "Inter"
+# são históricos (movimentos importados antes do retorno à Pluggy em 2026-12-08);
+# o "Pluggy" é o atual.
+USUARIOS_TECNICOS = {USUARIO_TECNICO_PLUGGY, "Efí", "Inter"}
 
 NENHUMA = 0
 PARCIAL = 1
@@ -196,7 +197,9 @@ def detalhe_do_dia(dono, dia: date, tarefas=None) -> DetalheDoDia:
     origem_tarefas = (
         tarefas
         if tarefas is not None
-        else Tarefa.objects.filter(dono=dono).order_by("id")
+        else Tarefa.objects.filter(dono=dono).order_by(
+            F("horario").asc(nulls_last=True), "id"
+        )
     )
     tarefas_do_dia = [
         tarefa
