@@ -5,6 +5,7 @@ O formato segue a documentação oficial de `GET /v2/transactions`, conferida em
 2026-11-10 (`id`, `date`, `amount`, `type`, `status`, `description`, `category`).
 """
 
+import os
 from datetime import date
 from decimal import Decimal
 from io import StringIO
@@ -433,6 +434,164 @@ class ComandoImportarPluggyTests(BaseImportacao):
 
         self.assertIn("Erros: 1", self.saida.getvalue())
         self.assertIn("ID-1", self.erros.getvalue())
+
+
+class ComandoMultiplasConexoesTests(BaseImportacao):
+    """Importação de várias conexões Pluggy via PLUGGY_CONEXOES."""
+
+    def setUp(self):
+        super().setUp()
+        self.conta_kethlen = Conta.objects.create(
+            nome="Conta Kethlen", saldo_inicial=0
+        )
+        self.saida = StringIO()
+        self.erros = StringIO()
+        self.ambiente = {
+            "PLUGGY_CONEXOES": "vinicius,kethlen",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid-v",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec-v",
+            "PLUGGY_VINICIUS_ITEM_ID": "item-v",
+            "PLUGGY_VINICIUS_CONTA": self.conta.nome,
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "sec-k",
+            "PLUGGY_KETHLEN_ITEM_ID": "item-k",
+            "PLUGGY_KETHLEN_CONTA": self.conta_kethlen.nome,
+        }
+
+    def test_sem_argumentos_importa_todas_as_conexoes(self):
+        chamadas_clientes = []
+
+        def criar_cliente(client_id=None, client_secret=None):
+            chamadas_clientes.append((client_id, client_secret))
+
+            class ClienteFalso:
+                def contas(self_c, item_id=None):
+                    return [
+                        {
+                            "id": f"acc-{item_id}",
+                            "type": "BANK",
+                            "name": "Corrente",
+                            "number": "1",
+                        }
+                    ]
+
+                def transacoes(self_c, account_id, desde=None, ate=None):
+                    return [
+                        self.transacao(
+                            id=f"tx-{account_id}",
+                            description=f"Gasto {account_id}",
+                        )
+                    ]
+
+            return ClienteFalso()
+
+        with patch.dict(os.environ, self.ambiente):
+            with patch(
+                "financas.management.commands.importar_pluggy.PluggyCliente",
+                side_effect=criar_cliente,
+            ):
+                call_command(
+                    "importar_pluggy", stdout=self.saida, stderr=self.erros
+                )
+
+        self.assertEqual(
+            chamadas_clientes, [("cid-v", "sec-v"), ("cid-k", "sec-k")]
+        )
+        self.assertEqual(Movimento.objects.filter(conta=self.conta).count(), 1)
+        self.assertEqual(
+            Movimento.objects.filter(conta=self.conta_kethlen).count(), 1
+        )
+        self.assertIn("--- Conexão: vinicius ---", self.saida.getvalue())
+        self.assertIn("--- Conexão: kethlen ---", self.saida.getvalue())
+
+    def test_flag_conexao_importa_apenas_a_escolhida(self):
+        with patch.dict(os.environ, self.ambiente):
+            with patch(
+                "financas.management.commands.importar_pluggy.PluggyCliente"
+            ) as classe:
+                classe.return_value.contas.return_value = [
+                    {"id": "acc-k", "type": "BANK", "name": "Corrente", "number": "2"}
+                ]
+                classe.return_value.transacoes.return_value = [
+                    self.transacao(id="tx-k")
+                ]
+                call_command(
+                    "importar_pluggy",
+                    conexao="kethlen",
+                    stdout=self.saida,
+                    stderr=self.erros,
+                )
+
+        classe.assert_called_once_with(client_id="cid-k", client_secret="sec-k")
+        classe.return_value.contas.assert_called_once_with(item_id="item-k")
+        self.assertEqual(Movimento.objects.filter(conta=self.conta).count(), 0)
+        self.assertEqual(
+            Movimento.objects.filter(conta=self.conta_kethlen).count(), 1
+        )
+
+    def test_falha_em_uma_conexao_nao_impede_importar_a_outra(self):
+        def criar_cliente(client_id=None, client_secret=None):
+            class ClienteFalso:
+                def contas(self_c, item_id=None):
+                    if item_id == "item-v":
+                        raise ErroPluggy("consentimento expirado", status=401)
+                    return [
+                        {"id": "acc-k", "type": "BANK", "name": "Corrente", "number": "2"}
+                    ]
+
+                def transacoes(self_c, account_id, desde=None, ate=None):
+                    return [self.transacao(id="tx-k")]
+
+            return ClienteFalso()
+
+        with patch.dict(os.environ, self.ambiente):
+            with patch(
+                "financas.management.commands.importar_pluggy.PluggyCliente",
+                side_effect=criar_cliente,
+            ):
+                with self.assertRaises(CommandError) as ctx:
+                    call_command(
+                        "importar_pluggy", stdout=self.saida, stderr=self.erros
+                    )
+
+        self.assertIn("vinicius", str(ctx.exception))
+        self.assertEqual(
+            Movimento.objects.filter(conta=self.conta_kethlen).count(), 1
+        )
+
+    def test_conta_e_conexao_juntos_recusa(self):
+        with self.assertRaises(CommandError):
+            call_command(
+                "importar_pluggy",
+                conta=self.conta.nome,
+                conexao="vinicius",
+                stdout=self.saida,
+                stderr=self.erros,
+            )
+
+    def test_conexao_desconhecida_lista_disponiveis(self):
+        with patch.dict(os.environ, self.ambiente):
+            with self.assertRaises(CommandError) as ctx:
+                call_command(
+                    "importar_pluggy",
+                    conexao="outra",
+                    stdout=self.saida,
+                    stderr=self.erros,
+                )
+
+        self.assertIn("vinicius", str(ctx.exception))
+        self.assertIn("kethlen", str(ctx.exception))
+
+    def test_sem_nenhuma_configuracao_termina_com_erro(self):
+        with patch.dict(
+            os.environ, {"PLUGGY_CONEXOES": "", "IMPORT_CONTA": ""}
+        ):
+            with self.assertRaises(CommandError) as ctx:
+                call_command(
+                    "importar_pluggy", stdout=self.saida, stderr=self.erros
+                )
+
+        self.assertIn("PLUGGY_CONEXOES", str(ctx.exception))
 
 
 class CategoriaMappingTests(BaseImportacao):

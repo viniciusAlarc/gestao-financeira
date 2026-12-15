@@ -11,15 +11,15 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Finanças">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="{% static 'financas/app.css' %}?v=2026-11-29c">
-  <link rel="stylesheet" href="{% static 'financas/destinacoes.css' %}?v=2026-12-01a">
-  <link rel="stylesheet" href="{% static 'financas/navegacao.css' %}?v=2026-12-02a">
-  <link rel="stylesheet" href="{% static 'financas/inicio.css' %}?v=2026-11-28a">
-  <link rel="stylesheet" href="{% static 'financas/mes.css' %}?v=2026-11-28a">
-  <link rel="stylesheet" href="{% static 'financas/lancamentos.css' %}?v=2026-11-28a">
+  <link rel="stylesheet" href="{% static 'financas/app.css' %}?v=2026-12-15a">
+  <link rel="stylesheet" href="{% static 'financas/destinacoes.css' %}?v=2026-12-15a">
+  <link rel="stylesheet" href="{% static 'financas/navegacao.css' %}?v=2026-12-15a">
+  <link rel="stylesheet" href="{% static 'financas/inicio.css' %}?v=2026-12-15a">
+  <link rel="stylesheet" href="{% static 'financas/mes.css' %}?v=2026-12-15a">
+  <link rel="stylesheet" href="{% static 'financas/lancamentos.css' %}?v=2026-12-15a">
   {% if user.is_authenticated %}
   <script src="{% static 'financas/htmx.min.js' %}?v=2.0.4" defer></script>
-  <script src="{% static 'financas/navegacao.js' %}?v=2026-12-02a" defer></script>
+  <script src="{% static 'financas/navegacao.js' %}?v=2026-12-15a" defer></script>
   {% endif %}
   <script>
     // Fecha o menu suspenso (<details>) quando o clique cai fora dele.
@@ -31,6 +31,14 @@
           menu.open = false;
         }
       });
+    });
+    document.addEventListener('keydown', function (evento) {
+      if (evento.key !== 'Escape') return;
+      const menu = document.querySelector('details.ajustes[open], details.mais[open], details.adicionar-menu[open]');
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary').focus();
+      }
     });
   </script>
 </head>
@@ -49,14 +57,17 @@
   <header class="topo">
     <div class="topo-conteudo">
       <a class="marca" href="{% url 'financas:inicio' %}">
-        <span class="marca-ponto" aria-hidden="true"></span>
+        <svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="9"/>
+          <path d="M9 22v-5m7 5V12m7 10V8"/>
+        </svg>
         Finanças
       </a>
       {% if user.is_authenticated %}
       <nav class="navegacao" aria-label="Principal">
         <a href="{% url 'financas:inicio' %}"{% if request.resolver_match.url_name == 'inicio' %} class="ativo" aria-current="page"{% endif %}><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-inicio"/></svg><span>Início</span></a>
-        <a href="{% url 'financas:lancamentos' %}"{% if request.resolver_match.url_name == 'lancamentos' %} class="ativo" aria-current="page"{% endif %}><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-lancar"/></svg><span>Lançamentos</span></a>
-        <a href="{% url 'financas:previstos' %}"{% if request.resolver_match.url_name == 'previstos' %} class="ativo" aria-current="page"{% endif %}><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-previstos"/></svg><span>Mês</span></a>
+        <a href="{% url 'financas:lancamentos' %}"{% if request.resolver_match.url_name == 'lancamentos' or request.resolver_match.url_name == 'editar_movimento' or request.resolver_match.url_name == 'categorizar_movimento' %} class="ativo" aria-current="page"{% endif %}><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-lancar"/></svg><span>Lançamentos</span></a>
+        <a href="{% url 'financas:previstos' %}"{% if request.resolver_match.url_name == 'previstos' or request.resolver_match.url_name == 'cadastros' or request.resolver_match.url_name == 'editar_entrada_fixa' or request.resolver_match.url_name == 'editar_gasto_fixo' or request.resolver_match.url_name == 'editar_destinacao' %} class="ativo" aria-current="page"{% endif %}><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-previstos"/></svg><span>Mês</span></a>
         <a class="nav-completo{% if request.resolver_match.url_name == 'relatorio' %} ativo{% endif %}" href="{% url 'financas:relatorio' %}"{% if request.resolver_match.url_name == 'relatorio' %} aria-current="page"{% endif %}>Relatório</a>
         <a href="{% url 'financas:rotina' %}"{% if request.resolver_match.url_name == 'rotina' or request.resolver_match.url_name == 'editar_tarefa' %} class="ativo" aria-current="page"{% endif %}><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-rotina"/></svg><span>Rotina</span></a>
         <details class="ajustes">
@@ -86,13 +97,10 @@
           </div>
         </details>
       </nav>
+      <a class="lancar-topo" href="{% url 'financas:lancamentos' %}?novo=1#novo">+ Lançar</a>
       {% endif %}
     </div>
   </header>
-
-  {% if user.is_authenticated %}
-  <a class="lancar-flutuante" href="{% url 'financas:lancamentos' %}?novo=1#novo">+ Lançar</a>
-  {% endif %}
 
   <main class="container{% block classe_main %}{% endblock %}">
     {% if messages %}

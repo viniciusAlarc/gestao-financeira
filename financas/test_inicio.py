@@ -112,11 +112,9 @@ class ContaDoLivreTests(BaseInicio):
         corpo = resposta.content.decode()
         self.assertIn("Livre no mês", corpo)
         self.assertIn("R$ 3.500,00", corpo)
-        self.assertIn(
-            "Entradas R$ 5.000,00 − gastos fixos R$ 1.000,00 − "
-            "gastos variáveis R$ 500,00.",
-            corpo,
-        )
+        self.assertInHTML("<div><dt>Entradas</dt><dd>R$ 5.000,00</dd></div>", corpo)
+        self.assertInHTML("<div><dt>− gastos fixos</dt><dd>R$ 1.000,00</dd></div>", corpo)
+        self.assertInHTML("<div><dt>− gastos variáveis</dt><dd>R$ 500,00</dd></div>", corpo)
 
 
 class PreviaCategoriasTests(BaseInicio):
@@ -152,6 +150,7 @@ class PreviaCategoriasTests(BaseInicio):
         corpo = resposta.content.decode()
         self.assertIn("Mercado", corpo)
         self.assertIn("43,8%", corpo)
+        self.assertIn('style="width: 43.8%"', corpo)
         self.assertIn("Ver o relatório completo", corpo)
 
 
@@ -173,7 +172,9 @@ class ProximasContasTests(BaseInicio):
         )
         corpo = resposta.content.decode()
         self.assertIn("Conta 1", corpo)
-        self.assertIn("vence 01/", corpo)
+        for conta in proximas:
+            verbo = "Venceu" if conta.vencimento < resposta.context["hoje"] else "Vence"
+            self.assertIn(f"{verbo} {conta.vencimento:%d/%m}", corpo)
 
 
 class EstadoVazioTests(BaseInicio):

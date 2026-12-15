@@ -180,4 +180,4 @@ class LivreDoMesTests(BaseMes):
         self.assertIn("R$ 5.000,00 no mês", corpo)
         self.assertIn("R$ 1.000,00 no mês", corpo)
         self.assertIn("R$ 500,00 planejado", corpo)
-        self.assertIn("Livre no mês: R$ 3.500,00", corpo)
+        self.assertIn("Livre no mês <span>R$ 3.500,00</span>", corpo)

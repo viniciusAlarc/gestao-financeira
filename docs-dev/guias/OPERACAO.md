@@ -100,8 +100,9 @@ Se algo falhar no caminho, a tabela "Quando alguma coisa não sobe" tem os sinto
 - `ALLOWED_HOSTS` vem de `DJANGO_ALLOWED_HOSTS` no `.env`; sem ela vale `localhost,127.0.0.1`.
   Para o celular alcançar, o script e o passo a passo estão em "Preparar o `.env` pelo celular" e
   "Checklist de 5 minutos no primeiro celular".
-- `.env` com as variáveis da Pluggy (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID`,
-  `IMPORT_CONTA` e `IMPORT_TOKEN`) é necessário para a importação e para o botão "Atualizar agora".
+- `.env` com as variáveis da Pluggy (`PLUGGY_CONEXOES` + bloco `PLUGGY_<NOME>_*` para múltiplas
+  contas, ou `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID` e `IMPORT_CONTA` no modo
+  de 1 conta, além de `IMPORT_TOKEN`) é necessário para a importação e para o botão "Atualizar agora".
 
 ## Instalar o PWA no celular
 

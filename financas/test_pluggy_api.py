@@ -15,10 +15,12 @@ import requests
 from django.test import SimpleTestCase
 
 from .pluggy_api import (
+    ConexaoPluggy,
     ErroConfiguracaoPluggy,
     ErroPluggy,
     PluggyCliente,
     URL_BASE,
+    ler_conexoes_pluggy,
 )
 
 ITEM_ID = "item-de-teste"
@@ -289,3 +291,90 @@ class ErrosTest(SimpleTestCase):
         sessao = SessaoFalsa([RespostaQuebrada(status_code=200)])
         with self.assertRaises(ErroPluggy):
             cliente(sessao).api_key()
+
+
+class LerConexoesPluggyTests(SimpleTestCase):
+    def test_multiplas_conexoes_le_variaveis_por_prefixo(self):
+        ambiente = {
+            "PLUGGY_CONEXOES": "vinicius, kethlen",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid-v",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec-v",
+            "PLUGGY_VINICIUS_ITEM_ID": "item-v",
+            "PLUGGY_VINICIUS_CONTA": "Conta Vinícius",
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "sec-k",
+            "PLUGGY_KETHLEN_ITEM_ID": "item-k",
+            "PLUGGY_KETHLEN_CONTA": "Conta Kethlen",
+            "PLUGGY_KETHLEN_CONTA_ID": "acc-k",
+        }
+
+        conexoes = ler_conexoes_pluggy(ambiente)
+
+        self.assertEqual(
+            conexoes,
+            [
+                ConexaoPluggy(
+                    nome="vinicius",
+                    conta="Conta Vinícius",
+                    client_id="cid-v",
+                    client_secret="sec-v",
+                    item_id="item-v",
+                    pluggy_conta_id="",
+                ),
+                ConexaoPluggy(
+                    nome="kethlen",
+                    conta="Conta Kethlen",
+                    client_id="cid-k",
+                    client_secret="sec-k",
+                    item_id="item-k",
+                    pluggy_conta_id="acc-k",
+                ),
+            ],
+        )
+
+    def test_modo_legado_sem_pluggy_conexoes_usa_import_conta(self):
+        ambiente = {
+            "IMPORT_CONTA": "Itaú",
+            "PLUGGY_CLIENT_ID": "cid",
+            "PLUGGY_CLIENT_SECRET": "sec",
+            "PLUGGY_ITEM_ID": "item-1",
+        }
+
+        conexoes = ler_conexoes_pluggy(ambiente)
+
+        self.assertEqual(len(conexoes), 1)
+        self.assertEqual(conexoes[0].conta, "Itaú")
+        self.assertEqual(conexoes[0].item_id, "item-1")
+
+    def test_ambiente_vazio_devolve_lista_vazia(self):
+        self.assertEqual(ler_conexoes_pluggy({}), [])
+
+    def test_conexao_incompleta_lista_variaveis_faltantes_sem_segredo(self):
+        ambiente = {
+            "PLUGGY_CONEXOES": "kethlen",
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "segredo-nao-pode-vazar",
+        }
+
+        with self.assertRaises(ErroConfiguracaoPluggy) as ctx:
+            ler_conexoes_pluggy(ambiente)
+
+        mensagem = str(ctx.exception)
+        self.assertIn("PLUGGY_KETHLEN_ITEM_ID", mensagem)
+        self.assertIn("PLUGGY_KETHLEN_CONTA", mensagem)
+        self.assertNotIn("segredo-nao-pode-vazar", mensagem)
+
+    def test_nome_invalido_recusa(self):
+        with self.assertRaises(ErroConfiguracaoPluggy):
+            ler_conexoes_pluggy({"PLUGGY_CONEXOES": "conta-da-kethlen"})
+
+    def test_nome_duplicado_recusa(self):
+        ambiente = {
+            "PLUGGY_CONEXOES": "vinicius, VINICIUS",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec",
+            "PLUGGY_VINICIUS_ITEM_ID": "item",
+            "PLUGGY_VINICIUS_CONTA": "Conta",
+        }
+        with self.assertRaises(ErroConfiguracaoPluggy):
+            ler_conexoes_pluggy(ambiente)

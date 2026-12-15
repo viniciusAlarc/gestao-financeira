@@ -2,9 +2,12 @@
 
 {% block titulo %}Rotina{% endblock %}
 
+{% block classe_main %} pagina-ampla{% endblock %}
 {% block conteudo %}
 <h1 class="titulo-pagina">Rotina</h1>
 
+<div class="paineis rotina">
+<div>
 {% if perfis %}
 <nav class="seletor-perfil" aria-label="Rotinas">
   <a href="{% url 'financas:rotina' %}"{% if perfil_visto.pk == request.user.pk %} class="ativo" aria-current="page"{% endif %}>Minhas</a>
@@ -99,6 +102,8 @@
 </details>
 {% endif %}
 
+</div>
+<div>
 <section class="lista-mes historico-rotina" aria-labelledby="titulo-historico-rotina">
   <div class="historico-cabecalho">
     <div>
@@ -189,4 +194,6 @@
   {% endif %}
 </section>
 {% endif %}
+</div>
+</div>
 {% endblock %}

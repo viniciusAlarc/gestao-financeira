@@ -84,15 +84,6 @@
   text-transform: uppercase;
 }
 
-.total-plano {
-  flex-wrap: wrap;
-  margin-top: 1.5rem;
-}
-
-.total-plano strong {
-  font-size: 1.5rem;
-}
-
 @media (min-width: 1024px) {
   .mes-grade {
     display: grid;
@@ -100,4 +91,71 @@
     gap: 1.5rem;
     align-items: start;
   }
+}
+
+.total-plano {
+  flex-wrap: wrap;
+  gap: 1rem 3rem;
+  margin-top: 1.5rem;
+  background: var(--acento-fraco);
+  padding: 1rem;
+  border: 0;
+  border-radius: var(--raio);
+  align-items: center;
+}
+
+.secao-mes .total-previstos {
+  margin-bottom: 0.75rem;
+}
+
+.secao-mes .previsto-meta {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 400px) {
+  .mes-acoes {
+    gap: 0.5rem;
+  }
+
+  .adicionar-menu > summary {
+    padding-inline: 0.625rem;
+  }
+}
+
+.resumo-plano {
+  margin: 0.75rem 0 0;
+  color: var(--texto-medio);
+  font-size: 0.875rem;
+}
+
+.resumo-plano > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.125rem;
+}
+
+.resumo-plano dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.total-plano .resumo-plano {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+.total-plano strong {
+  white-space: normal;
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  font-size: 1.25rem;
+}
+
+.total-plano strong.alerta {
+  color: var(--negativo);
 }

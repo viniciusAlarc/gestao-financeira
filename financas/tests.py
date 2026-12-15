@@ -969,7 +969,11 @@ class ImportarPluggyTarefaTests(TestCase):
     def test_token_certo_dispara_o_comando(self):
         with patch.dict(
             os.environ,
-            {"IMPORT_TOKEN": "token-certo", "IMPORT_CONTA": "Carteira"},
+            {
+                "IMPORT_TOKEN": "token-certo",
+                "IMPORT_CONTA": "Carteira",
+                "PLUGGY_CONEXOES": "",
+            },
         ):
             with patch("financas.views.call_command") as chamada:
                 resposta = self.client.post(
@@ -983,10 +987,69 @@ class ImportarPluggyTarefaTests(TestCase):
         self.assertIn("desde", chamada.call_args.kwargs)
 
     def test_conta_ausente_erro(self):
-        with patch.dict(os.environ, {"IMPORT_TOKEN": "token-certo"}):
-            with patch.dict(os.environ, {"IMPORT_CONTA": ""}):
+        with patch.dict(
+            os.environ,
+            {
+                "IMPORT_TOKEN": "token-certo",
+                "IMPORT_CONTA": "",
+                "PLUGGY_CONEXOES": "",
+            },
+        ):
+            resposta = self.client.post(
+                self.url, HTTP_X_IMPORT_TOKEN="token-certo"
+            )
+        self.assertEqual(resposta.status_code, 500)
+
+    def test_multiplas_conexoes_importa_todas(self):
+        ambiente = {
+            "IMPORT_TOKEN": "token-certo",
+            "PLUGGY_CONEXOES": "vinicius,kethlen",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid-v",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec-v",
+            "PLUGGY_VINICIUS_ITEM_ID": "item-v",
+            "PLUGGY_VINICIUS_CONTA": "Conta Vinícius",
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "sec-k",
+            "PLUGGY_KETHLEN_ITEM_ID": "item-k",
+            "PLUGGY_KETHLEN_CONTA": "Conta Kethlen",
+        }
+        with patch.dict(os.environ, ambiente):
+            with patch("financas.views.call_command") as chamada:
+                resposta = self.client.post(
+                    self.url, HTTP_X_IMPORT_TOKEN="token-certo"
+                )
+        self.assertEqual(resposta.status_code, 200)
+        dados = resposta.json()
+        self.assertTrue(dados["ok"])
+        self.assertEqual(dados["conexoes"], ["vinicius", "kethlen"])
+        self.assertEqual(chamada.call_count, 2)
+
+    def test_multiplas_conexoes_falha_parcial_retorna_500_com_detalhe(self):
+        ambiente = {
+            "IMPORT_TOKEN": "token-certo",
+            "PLUGGY_CONEXOES": "vinicius,kethlen",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid-v",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec-v",
+            "PLUGGY_VINICIUS_ITEM_ID": "item-v",
+            "PLUGGY_VINICIUS_CONTA": "Conta Vinícius",
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "sec-k",
+            "PLUGGY_KETHLEN_ITEM_ID": "item-k",
+            "PLUGGY_KETHLEN_CONTA": "Conta Kethlen",
+        }
+
+        def simular(*args, **kwargs):
+            if kwargs.get("conexao") == "kethlen":
+                raise RuntimeError("falha na kethlen")
+
+        with patch.dict(os.environ, ambiente):
+            with patch("financas.views.call_command", side_effect=simular):
                 resposta = self.client.post(
                     self.url, HTTP_X_IMPORT_TOKEN="token-certo"
                 )
         self.assertEqual(resposta.status_code, 500)
+        dados = resposta.json()
+        self.assertFalse(dados["ok"])
+        self.assertEqual(dados["atualizadas"], ["vinicius"])
+        self.assertIn("kethlen", dados["erros"])
 

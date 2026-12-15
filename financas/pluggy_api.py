@@ -26,7 +26,9 @@ mensagem de erro, log ou relatório.
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+import re
 from urllib.parse import parse_qs
 
 import requests
@@ -58,7 +60,106 @@ class ErroPluggy(Exception):
 
 
 class ErroConfiguracaoPluggy(ErroPluggy):
-    """Falta `PLUGGY_CLIENT_ID`/`PLUGGY_CLIENT_SECRET` no ambiente."""
+    """Falta configuração da Pluggy no ambiente."""
+
+
+_NOME_CONEXAO_RE = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+@dataclass(frozen=True)
+class ConexaoPluggy:
+    """Configuração de uma conexão da Pluggy lida das variáveis de ambiente."""
+
+    nome: str
+    conta: str
+    client_id: str
+    client_secret: str
+    item_id: str
+    pluggy_conta_id: str = ""
+
+
+def ler_conexoes_pluggy(ambiente=None) -> list[ConexaoPluggy]:
+    """Lê as conexões da Pluggy configuradas no ambiente.
+
+    Modo múltiplas conexões: quando `PLUGGY_CONEXOES` está definida (ex.:
+    `vinicius,kethlen`), lê para cada nome `PLUGGY_<NOME>_CLIENT_ID`,
+    `PLUGGY_<NOME>_CLIENT_SECRET`, `PLUGGY_<NOME>_ITEM_ID`, `PLUGGY_<NOME>_CONTA`
+    e o opcional `PLUGGY_<NOME>_CONTA_ID`.
+
+    Modo legado (1 conta): sem `PLUGGY_CONEXOES`, usa `IMPORT_CONTA`,
+    `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID` e o opcional
+    `PLUGGY_CONTA_ID`. Devolve lista vazia se `IMPORT_CONTA` não estiver definida.
+    """
+    env = os.environ if ambiente is None else ambiente
+    bruto = env.get("PLUGGY_CONEXOES", "").strip()
+    if not bruto:
+        conta = env.get("IMPORT_CONTA", "").strip()
+        if not conta:
+            return []
+        return [
+            ConexaoPluggy(
+                nome="padrao",
+                conta=conta,
+                client_id=env.get("PLUGGY_CLIENT_ID", "").strip(),
+                client_secret=env.get("PLUGGY_CLIENT_SECRET", "").strip(),
+                item_id=env.get("PLUGGY_ITEM_ID", "").strip(),
+                pluggy_conta_id=env.get("PLUGGY_CONTA_ID", "").strip(),
+            )
+        ]
+
+    nomes = [parte.strip() for parte in bruto.split(",") if parte.strip()]
+    if not nomes:
+        return []
+
+    conexoes = []
+    vistos = set()
+    for nome in nomes:
+        chave = nome.upper()
+        if not _NOME_CONEXAO_RE.match(chave):
+            raise ErroConfiguracaoPluggy(
+                f"Nome de conexão inválido em PLUGGY_CONEXOES: {nome!r} "
+                "(use apenas letras, números e _)"
+            )
+        if chave in vistos:
+            raise ErroConfiguracaoPluggy(
+                f"Conexão duplicada em PLUGGY_CONEXOES: {nome!r}"
+            )
+        vistos.add(chave)
+
+        prefixo = f"PLUGGY_{chave}_"
+        client_id = env.get(f"{prefixo}CLIENT_ID", "").strip()
+        client_secret = env.get(f"{prefixo}CLIENT_SECRET", "").strip()
+        item_id = env.get(f"{prefixo}ITEM_ID", "").strip()
+        conta = env.get(f"{prefixo}CONTA", "").strip()
+        pluggy_conta_id = env.get(f"{prefixo}CONTA_ID", "").strip()
+
+        faltando = [
+            var
+            for var, valor in (
+                (f"{prefixo}CLIENT_ID", client_id),
+                (f"{prefixo}CLIENT_SECRET", client_secret),
+                (f"{prefixo}ITEM_ID", item_id),
+                (f"{prefixo}CONTA", conta),
+            )
+            if not valor
+        ]
+        if faltando:
+            raise ErroConfiguracaoPluggy(
+                f"Conexão Pluggy {nome!r} incompleta; falta definir no .env: "
+                + ", ".join(faltando)
+            )
+
+        conexoes.append(
+            ConexaoPluggy(
+                nome=nome,
+                conta=conta,
+                client_id=client_id,
+                client_secret=client_secret,
+                item_id=item_id,
+                pluggy_conta_id=pluggy_conta_id,
+            )
+        )
+    return conexoes
 
 
 class PluggyCliente:

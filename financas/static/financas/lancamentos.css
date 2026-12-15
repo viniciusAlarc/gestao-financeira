@@ -52,3 +52,35 @@
     display: none;
   }
 }
+
+.lancamentos-lista .movimento {
+  padding: 0;
+}
+
+.movimento-link {
+  padding: 0.875rem 0.25rem;
+  border-radius: var(--raio-pequeno);
+}
+
+.lancamentos-lista .movimento-descricao {
+  font-weight: 600;
+}
+
+.form-detalhes > summary::after {
+  content: "▾";
+  margin-left: 0.5rem;
+}
+
+.form-detalhes[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.lancar-form {
+  min-width: 0;
+}
+
+@media (max-height: 700px) {
+  .lancar-form .formulario-rapido {
+    position: static;
+  }
+}

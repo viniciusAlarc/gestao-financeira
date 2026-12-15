@@ -20,7 +20,9 @@ class AtualizarPluggyTests(TestCase):
         Conta.objects.create(nome="Itaú", saldo_inicial=0)
         self.client.force_login(self.usuario)
         self.url = reverse("financas:atualizar_pluggy")
-        ambiente = patch.dict(os.environ, {"IMPORT_CONTA": "Itaú"})
+        ambiente = patch.dict(
+            os.environ, {"IMPORT_CONTA": "Itaú", "PLUGGY_CONEXOES": ""}
+        )
         ambiente.start()
         self.addCleanup(ambiente.stop)
 
@@ -58,3 +60,51 @@ class AtualizarPluggyTests(TestCase):
             resposta = self.client.post(self.url, follow=True)
 
         self.assertContains(resposta, "falha na Pluggy")
+
+    def test_multiplas_conexoes_atualiza_todas_e_avisa(self):
+        ambiente = {
+            "PLUGGY_CONEXOES": "vinicius,kethlen",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid-v",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec-v",
+            "PLUGGY_VINICIUS_ITEM_ID": "item-v",
+            "PLUGGY_VINICIUS_CONTA": "Itaú",
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "sec-k",
+            "PLUGGY_KETHLEN_ITEM_ID": "item-k",
+            "PLUGGY_KETHLEN_CONTA": "Conta Kethlen",
+        }
+        with patch.dict(os.environ, ambiente):
+            with patch("financas.views.call_command") as chamada:
+                resposta = self.client.post(self.url, follow=True)
+
+        self.assertEqual(chamada.call_count, 2)
+        self.assertEqual(chamada.call_args_list[0].kwargs["conexao"], "vinicius")
+        self.assertEqual(chamada.call_args_list[1].kwargs["conexao"], "kethlen")
+        self.assertContains(
+            resposta, "Extratos atualizados pela Pluggy (vinicius, kethlen)."
+        )
+
+    def test_multiplas_conexoes_falha_parcial_mostra_sucesso_e_erro(self):
+        ambiente = {
+            "PLUGGY_CONEXOES": "vinicius,kethlen",
+            "PLUGGY_VINICIUS_CLIENT_ID": "cid-v",
+            "PLUGGY_VINICIUS_CLIENT_SECRET": "sec-v",
+            "PLUGGY_VINICIUS_ITEM_ID": "item-v",
+            "PLUGGY_VINICIUS_CONTA": "Itaú",
+            "PLUGGY_KETHLEN_CLIENT_ID": "cid-k",
+            "PLUGGY_KETHLEN_CLIENT_SECRET": "sec-k",
+            "PLUGGY_KETHLEN_ITEM_ID": "item-k",
+            "PLUGGY_KETHLEN_CONTA": "Conta Kethlen",
+        }
+
+        def simular(*args, **kwargs):
+            if kwargs.get("conexao") == "kethlen":
+                raise CommandError("consentimento expirado")
+
+        with patch.dict(os.environ, ambiente):
+            with patch("financas.views.call_command", side_effect=simular):
+                resposta = self.client.post(self.url, follow=True)
+
+        self.assertContains(resposta, "Extrato atualizado para: vinicius.")
+        self.assertContains(resposta, "kethlen")
+        self.assertContains(resposta, "consentimento expirado")

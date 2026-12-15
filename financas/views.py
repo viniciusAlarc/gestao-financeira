@@ -22,7 +22,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .destinacoes import (
     atualizar_plano_do_mes,
@@ -45,6 +45,12 @@ from .gastos_fixos import (
     atualizar_previsto_da_entrada,
     atualizar_previsto_do_mes,
     garantir_previstos_do_mes,
+)
+from .muse_api import (
+    SECOES_VALIDAS,
+    interpretar_mes,
+    montar_resumo_financeiro,
+    validar_token_muse,
 )
 from .models import (
     Categoria,
@@ -1514,39 +1520,98 @@ def excluir_tarefa(request, pk):
     return redirect(_url_da_rotina(request.user, dono))
 
 
+from .pluggy_api import ErroConfiguracaoPluggy, ler_conexoes_pluggy
+
+
+def _executar_importacao_pluggy(desde):
+    """Roda `importar_pluggy` para todas as conexões configuradas no ambiente.
+
+    No modo múltiplas conexões (`PLUGGY_CONEXOES`), importa uma por vez para que
+    a falha de um banco não impeça a atualização dos demais. No modo legado
+    (só `IMPORT_CONTA`), mantém a chamada direta com `conta=...`.
+    """
+    saida = StringIO()
+    if not os.getenv("PLUGGY_CONEXOES", "").strip():
+        conta = os.getenv("IMPORT_CONTA", "").strip()
+        if not conta:
+            raise ErroConfiguracaoPluggy(
+                "falta definir PLUGGY_CONEXOES ou IMPORT_CONTA no servidor."
+            )
+        try:
+            call_command(
+                "importar_pluggy",
+                conta=conta,
+                desde=desde,
+                stdout=saida,
+                stderr=saida,
+            )
+        except Exception as erro:
+            return [], [(conta, str(erro))], saida.getvalue(), False
+        return [conta], [], saida.getvalue(), False
+
+    conexoes = ler_conexoes_pluggy()
+    if not conexoes:
+        raise ErroConfiguracaoPluggy(
+            "falta definir PLUGGY_CONEXOES ou IMPORT_CONTA no servidor."
+        )
+
+    sucessos = []
+    falhas = []
+    for conexao in conexoes:
+        try:
+            call_command(
+                "importar_pluggy",
+                conexao=conexao.nome,
+                desde=desde,
+                stdout=saida,
+                stderr=saida,
+            )
+            sucessos.append(conexao.nome)
+        except Exception as erro:
+            falhas.append((conexao.nome, str(erro)))
+    return sucessos, falhas, saida.getvalue(), True
+
+
 @csrf_exempt
 @require_POST
 def importar_pluggy_tarefa(request):
     """Dispara o `importar_pluggy` para a rotina do GitHub Actions.
 
     O chamador é um cron, não uma pessoa: a autenticação é o token do header
-    `X-Import-Token`, comparado com `IMPORT_TOKEN` do ambiente. A conta de
-    destino vem de `IMPORT_CONTA`. Sem login e sem CSRF, porque não há sessão.
+    `X-Import-Token`, comparado com `IMPORT_TOKEN` do ambiente. Sem login e sem
+    CSRF, porque não há sessão. Suporta `PLUGGY_CONEXOES` (múltiplas contas) e
+    o modo legado (`IMPORT_CONTA`).
     """
     token = os.getenv("IMPORT_TOKEN", "").strip()
     recebido = request.headers.get("X-Import-Token", "").strip()
     if not token or not secrets.compare_digest(token, recebido):
         return JsonResponse({"erro": "não autorizado"}, status=403)
 
-    conta = os.getenv("IMPORT_CONTA", "").strip()
-    if not conta:
-        return JsonResponse({"erro": "IMPORT_CONTA não configurada"}, status=500)
-
     # A rotina é incremental: a Pluggy relê os últimos 4 a 7 dias, então pedir
     # 7 dias basta e evita reprocessar todo o histórico a cada execução.
     desde = (timezone.localdate() - timedelta(days=7)).isoformat()
-    saida = StringIO()
     try:
-        call_command(
-            "importar_pluggy",
-            conta=conta,
-            desde=desde,
-            stdout=saida,
-            stderr=saida,
-        )
-    except Exception as erro:
+        sucessos, falhas, resumo, multi = _executar_importacao_pluggy(desde)
+    except ErroConfiguracaoPluggy as erro:
         return JsonResponse({"erro": str(erro)}, status=500)
-    return JsonResponse({"ok": True, "resumo": saida.getvalue()})
+
+    if falhas:
+        if multi:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "atualizadas": sucessos,
+                    "erros": {nome: motivo for nome, motivo in falhas},
+                    "resumo": resumo,
+                },
+                status=500,
+            )
+        return JsonResponse({"erro": falhas[0][1]}, status=500)
+
+    corpo = {"ok": True, "resumo": resumo}
+    if multi:
+        corpo["conexoes"] = sucessos
+    return JsonResponse(corpo)
 
 
 @login_required
@@ -1556,29 +1621,64 @@ def atualizar_pluggy(request):
 
     A Pluggy não exige certificado de cliente (mTLS) e `api.pluggy.ai` está na
     allowlist gratuita do PythonAnywhere, então o app fala direto com a API sem
-    intermediário. A conta de destino vem de `IMPORT_CONTA`.
+    intermediário. Suporta `PLUGGY_CONEXOES` (várias contas) e `IMPORT_CONTA`.
     """
-    conta = os.getenv("IMPORT_CONTA", "").strip()
-    if not conta:
-        messages.error(
-            request,
-            "A atualização não está configurada: falta definir IMPORT_CONTA no servidor.",
-        )
-        return redirect("financas:inicio")
-
     desde = (timezone.localdate() - timedelta(days=7)).isoformat()
-    saida = StringIO()
     try:
-        call_command(
-            "importar_pluggy",
-            conta=conta,
-            desde=desde,
-            stdout=saida,
-            stderr=saida,
-        )
-    except Exception as erro:
-        messages.error(request, f"Não foi possível atualizar agora: {erro}")
+        sucessos, falhas, _resumo, multi = _executar_importacao_pluggy(desde)
+    except ErroConfiguracaoPluggy as erro:
+        messages.error(request, f"A atualização não está configurada: {erro}")
         return redirect("financas:inicio")
 
-    messages.success(request, "Extrato atualizado pela Pluggy.")
+    if not falhas:
+        if multi and len(sucessos) > 1:
+            messages.success(
+                request,
+                f"Extratos atualizados pela Pluggy ({', '.join(sucessos)}).",
+            )
+        else:
+            messages.success(request, "Extrato atualizado pela Pluggy.")
+        return redirect("financas:inicio")
+
+    if sucessos:
+        messages.success(
+            request, f"Extrato atualizado para: {', '.join(sucessos)}."
+        )
+        detalhes = "; ".join(f"{nome} ({motivo})" for nome, motivo in falhas)
+        messages.error(request, f"Falha ao atualizar: {detalhes}")
+        return redirect("financas:inicio")
+
+    detalhes = (
+        "; ".join(f"{nome}: {motivo}" for nome, motivo in falhas)
+        if multi
+        else falhas[0][1]
+    )
+    messages.error(request, f"Não foi possível atualizar agora: {detalhes}")
     return redirect("financas:inicio")
+
+
+@require_GET
+def muse_financial_summary(request):
+    """Resumo financeiro somente leitura para o conector do Muse (WhatsApp).
+
+    Autenticado por `Authorization: Bearer <token>` comparado a `MUSE_TOKEN`.
+    Aceita `?month=AAAA-MM` (padrão: mês atual) e `?section=pending|categories`.
+    """
+    if not validar_token_muse(request.headers.get("Authorization", "")):
+        return JsonResponse({"erro": "não autorizado"}, status=401)
+
+    section = request.GET.get("section", "").strip() or None
+    if section and section not in SECOES_VALIDAS:
+        return JsonResponse(
+            {"erro": "seção inválida; use pending ou categories"}, status=400
+        )
+
+    mes_param = request.GET.get("month", "").strip() or None
+    try:
+        mes = interpretar_mes(mes_param)
+    except ValueError:
+        return JsonResponse({"erro": "mês inválido; use AAAA-MM"}, status=400)
+
+    resposta = JsonResponse(montar_resumo_financeiro(mes=mes, section=section))
+    resposta["Cache-Control"] = "no-store"
+    return resposta

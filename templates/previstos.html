@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load financas_extra %}
+{% load financas_extra l10n %}
 
 {% block titulo %}Mês{% endblock %}
 
+{% block classe_main %} pagina-ampla{% endblock %}
 {% block conteudo %}
 <header class="pagina-cabecalho">
   <div>
@@ -191,7 +192,7 @@
     <div class="secao-cabecalho">
       <div>
         <h2 class="secao-titulo">Gastos fixos</h2>
-        <p class="secao-nota">Contas com vencimento e check (compromissos).</p>
+        <p class="secao-nota">Contas com data de vencimento.</p>
       </div>
       {% if compromissos_planejados_mes %}<p class="secao-total">{{ compromissos_planejados_mes|dinheiro }} no mês</p>{% endif %}
     </div>
@@ -234,7 +235,7 @@
         <strong>{{ total_aberto|dinheiro }}</strong>
       </div>
       <p class="rodape-tela">{{ qtd_paga }} pago{{ qtd_paga|pluralize }} em {{ mes_atual|date:"F" }}. Agrupada por urgência.</p>
-      <p class="nota">Marcar como pago não lança o gasto; o valor real entra pela importação do banco.</p>
+      <p class="nota">Marcar como pago só atualiza a lista. O gasto entra pela importação do banco.</p>
     {% else %}
       <p class="vazio">Nenhum gasto fixo neste mês.</p>
     {% endif %}
@@ -244,7 +245,7 @@
     <div class="secao-cabecalho">
       <div>
         <h2 class="secao-titulo">Gastos variáveis</h2>
-        <p class="secao-nota">Planejado do mês por categoria, sem data e sem check (destinações).</p>
+        <p class="secao-nota">Limite mensal por categoria.</p>
       </div>
       {% if total_destinacoes %}<p class="secao-total">{{ total_destinacoes|dinheiro }} planejado</p>{% endif %}
     </div>
@@ -262,7 +263,7 @@
         </div>
         {% if item.plano.ativo %}
         <div class="destinacao-barra" role="img" aria-label="Gasto de {{ item.gasto|dinheiro }} de {{ item.plano.valor|dinheiro }}">
-          <span class="destinacao-preenchimento{% if item.gasto > item.plano.valor %} estourou{% endif %}" style="width: {{ item.percentual }}%"></span>
+          <span class="destinacao-preenchimento{% if item.gasto > item.plano.valor %} estourou{% endif %}" style="width: {{ item.percentual|unlocalize }}%"></span>
         </div>
         <div class="destinacao-numeros">
           <span>Gasto {{ item.gasto|dinheiro }}</span>
@@ -295,7 +296,7 @@
 </div>
 
 <div class="total-previstos total-plano">
-  <p class="rotulo">Entradas {{ entradas_planejadas_mes|dinheiro }} − gastos fixos {{ compromissos_planejados_mes|dinheiro }} − gastos variáveis {{ total_destinacoes|dinheiro }}</p>
-  <strong class="{% if livre < 0 %}alerta{% endif %}">Livre no mês: {{ livre|dinheiro }}</strong>
+  {% include "_resumo_plano.html" with entradas=entradas_planejadas_mes fixos=compromissos_planejados_mes variaveis=total_destinacoes only %}
+  <strong class="{% if livre < 0 %}alerta{% endif %}">Livre no mês <span>{{ livre|dinheiro }}</span></strong>
 </div>
 {% endblock %}

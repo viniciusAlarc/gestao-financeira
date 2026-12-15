@@ -1,19 +1,12 @@
-/* Botão global de lançamento (F1 da reestruturação de UX, 2026-11-28).
-   Fica acima da barra inferior no celular e no canto inferior direito no
-   desktop. A identidade vive no fundo do botão, não em filete; sem gradiente
-   e sem sombra, como manda o DESIGN.md. */
-.lancar-flutuante {
-  position: fixed;
-  right: 1rem;
-  bottom: calc(var(--barra-altura) + 1rem + env(safe-area-inset-bottom));
-  /* O .topo é sticky com z-index 10 e cria a pilha da barra/menu; para o FAB
-     não cobrir o "Mais" aberto, ele fica abaixo dessa pilha e acima do
-     conteúdo. */
-  z-index: 5;
+/* A ação acompanha a marca sem cobrir o conteúdo ou a barra inferior. */
+.lancar-topo {
+  flex-shrink: 0;
+  margin-left: auto;
+
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
+  min-height: 44px;
   padding: 0.625rem 1.125rem;
   border: 1px solid var(--verde);
   border-radius: var(--raio-pequeno);
@@ -25,35 +18,31 @@
   text-decoration: none;
 }
 
-.lancar-flutuante:hover {
+.lancar-topo:hover {
   background: var(--verde-alto);
 }
 
-.lancar-flutuante:focus-visible {
+.lancar-topo:focus-visible {
   outline: 2px solid #18181b;
   outline-offset: 2px;
 }
 
-/* O conteúdo termina acima do botão, para o último item da lista não ficar
-   embaixo dele no celular. */
 @media (max-width: 719px) {
-  /* O Relatório do topo é link de desktop: no celular ele mora só no "Mais",
-     com ícone. A regra reforça o corte do app.css e evita a duplicidade. */
   .navegacao .nav-completo {
     display: none;
   }
-
-  main.container {
-    padding-bottom: calc(
-      var(--barra-altura) + 4.5rem + env(safe-area-inset-bottom)
-    );
-  }
 }
 
-@media (min-width: 720px) {
-  .lancar-flutuante {
-    right: 1.5rem;
-    bottom: 1.5rem;
+@media (min-width: 720px) and (max-width: 899px) {
+  .topo-conteudo {
+    gap: 0.5rem;
+    padding-inline: 0.75rem;
+  }
+
+  .lancar-topo,
+  .navegacao > a,
+  .navegacao .ajustes > summary {
+    padding-inline: 0.375rem;
   }
 }
 
@@ -111,7 +100,7 @@
 .navegacao a,
 .mais summary,
 .ajustes > summary,
-.lancar-flutuante {
+.lancar-topo {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -123,7 +112,7 @@
   color: var(--texto);
 }
 
-.lancar-flutuante:active {
+.lancar-topo:active {
   background: var(--verde-alto);
 }
 
@@ -148,4 +137,22 @@ html.carregando .barra-carregando {
   opacity: 1;
   transform: scaleX(0.75);
   transition: transform 1.2s cubic-bezier(0.1, 0.7, 0.2, 1), opacity 0.1s ease;
+}
+
+.mais-menu,
+.adicionar-opcoes {
+  box-shadow: var(--sombra-elevada);
+}
+
+.mais-menu button {
+  width: 100%;
+}
+
+.ajustes > summary::after {
+  content: "▾";
+  margin-left: 0.375rem;
+}
+
+.ajustes[open] > summary::after {
+  transform: rotate(180deg);
 }

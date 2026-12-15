@@ -12,14 +12,15 @@
   --verde: #1e3a28;
   --verde-alto: #25452f;
   --fundo: #f1eee6;
-  --superficie: #f8f6f0;
+  --superficie: #fcfbf7;
   --superficie-suave: #e9e4d7;
   --borda: #d9d3c4;
-  --borda-forte: #bdb5a1;
+  --borda-forte: #a8a696;
+  --borda-campo: #858b7f;
   --borda-suave: #e3ddcf;
   --texto: #16241b;
   --texto-medio: #4c584e;
-  --texto-suave: #6b7568;
+  --texto-suave: #546357;
   --acento: #1e3a28;
   --acento-fraco: #dde6da;
   --creme: #efe9da;
@@ -44,10 +45,10 @@
   --rotina-todas: #1f7a4d;
   --rotina-todas-borda: #145c39;
   --rotina-todas-texto: #f8f6f0;
-  --raio: 2px;
-  --raio-pequeno: 2px;
+  --raio: 14px;
+  --raio-pequeno: 8px;
   --sombra: none;
-  --sombra-elevada: none;
+  --sombra-elevada: 0 8px 26px rgb(22 36 27 / 12%);
   --serif: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman",
     serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -85,7 +86,7 @@ a {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--fundo);
+  background: var(--superficie);
   border-bottom: 1px solid var(--borda);
 }
 
@@ -93,7 +94,7 @@ a {
   display: flex;
   align-items: center;
   gap: 1.25rem;
-  max-width: 72rem;
+  max-width: 70rem;
   margin: 0 auto;
   padding: 0.5rem 1.25rem;
 }
@@ -111,10 +112,17 @@ a {
   text-decoration: none;
 }
 
-.marca-ponto {
-  width: 7px;
-  height: 7px;
-  background: var(--verde);
+.marca-simbolo {
+  width: 32px;
+  height: 32px;
+  fill: var(--verde);
+  stroke: var(--creme);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.marca-simbolo rect {
+  stroke: none;
 }
 
 .navegacao {
@@ -265,9 +273,8 @@ a {
   padding: 1.25rem 1rem calc(var(--barra-altura) + 1.5rem + env(safe-area-inset-bottom));
 }
 
-/* A tela inicial começa pela faixa verde, sem o respiro do topo. */
-.container.pagina-inicio {
-  padding-top: 0;
+.container.pagina-ampla {
+  max-width: 70rem;
 }
 
 .titulo-pagina {
@@ -287,7 +294,7 @@ a {
   border-radius: var(--raio-pequeno);
   background: var(--superficie-suave);
   color: var(--texto-medio);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -372,25 +379,7 @@ a {
   margin: 0 0 1rem;
 }
 
-/* Tela inicial: o saldo é a faixa verde de topo, o fixo do mês são três
-   cartões de linha fina e o resumo separa realizado de comprometido. */
-.saldo {
-  position: relative;
-  left: 50%;
-  width: 100vw;
-  transform: translateX(-50%);
-  /* A faixa sangra até a borda, mas o texto fica alinhado à coluna do
-     conteúdo: o padding reproduz a margem do .container. */
-  padding: 2.75rem max(1rem, calc(50vw - 22rem)) 1.5rem;
-  background: var(--verde);
-  color: var(--creme);
-}
-
-@media (min-width: 720px) {
-  .saldo {
-    padding: 3.5rem max(1.5rem, calc(50vw - 22rem + 1.5rem)) 1.75rem;
-  }
-}
+/* Resumos financeiros */
 
 .rotulo-bloco {
   display: inline-block;
@@ -399,7 +388,7 @@ a {
   border-radius: var(--raio-pequeno);
   background: var(--superficie-suave);
   color: var(--texto-medio);
-  font-size: 0.625rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -423,9 +412,9 @@ a {
 }
 
 .saldo-numero {
-  margin-top: 0.625rem;
+  margin: 0.5rem 0;
   font-family: var(--serif);
-  font-size: clamp(2.5rem, 9vw, 4.25rem);
+  font-size: clamp(2rem, 8vw, 3.75rem);
   font-weight: 400;
   letter-spacing: -0.025em;
   line-height: 1.02;
@@ -433,17 +422,15 @@ a {
 }
 
 .nota {
-  max-width: 54ch;
+  margin: 0.5rem 0 0;
+  max-width: 62ch;
   color: var(--texto-suave);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
 }
 
 .saldo .nota {
-  margin-top: 1.5rem;
-  padding-top: 0.875rem;
-  border-top: 1px solid rgba(239, 233, 218, 0.28);
-  max-width: 48ch;
+  margin: 0;
   color: var(--creme-suave);
 }
 
@@ -529,13 +516,20 @@ a {
   margin-top: 1.5rem;
 }
 
-.bloco {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--borda);
+.bloco,
+.lancamentos-lista,
+.container > .lista-mes,
+.paineis > .lista-mes,
+.rotina > div:first-child {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
 }
 
 .valor-grande {
-  margin-top: 0.5rem;
+  margin: 0.5rem 0;
   font-family: var(--serif);
   font-size: clamp(1.75rem, 4vw, 2.25rem);
   font-weight: 400;
@@ -564,7 +558,8 @@ a {
 /* Formulários: bloco de papel com campos de 44px e botão de largura cheia. */
 .formulario-rapido {
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
   margin: 0 0 1.75rem;
   padding: 1.125rem;
   border: 1px solid var(--borda);
@@ -574,10 +569,8 @@ a {
 
 .formulario-rapido label {
   color: var(--texto-medio);
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .form-titulo {
@@ -607,7 +600,7 @@ a {
   width: 100%;
   min-height: 44px;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--borda-forte);
+  border: 1px solid var(--borda-campo);
   border-radius: var(--raio-pequeno);
   background: #fffefb;
   color: var(--texto);
@@ -848,8 +841,8 @@ a {
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 1px solid var(--borda-forte);
-  border-radius: 2px;
+  border: 1px solid var(--borda-campo);
+  border-radius: 5px;
   background: var(--superficie);
   cursor: pointer;
   appearance: none;
@@ -1182,7 +1175,8 @@ a {
 }
 
 .relatorio-resumo {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 0.75rem;
   padding: 0.8125rem 0;
@@ -1195,6 +1189,7 @@ a {
 }
 
 .relatorio-resumo::after {
+  grid-area: 1 / 4;
   content: "▾";
   color: var(--texto-suave);
   font-size: 0.75rem;
@@ -1373,7 +1368,7 @@ details[open] > .relatorio-resumo::after {
 /* Cabeçalho de tela: o nome é o título serifado, o mês é a etiqueta. */
 .pagina-cabecalho {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.625rem 1rem;
@@ -1484,7 +1479,8 @@ p.vazio {
 /* Login: cartão centrado, com a marca no topo. */
 .cartao-login {
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
   width: 100%;
   max-width: 24rem;
   margin: 0 auto;
@@ -1496,18 +1492,16 @@ p.vazio {
 
 .cartao-login label {
   color: var(--texto-medio);
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
-.cartao-login input {
+.cartao-login input:not([type="checkbox"]) {
   width: 100%;
   min-height: 44px;
   margin-bottom: 0.5rem;
   padding: 0.625rem 0.75rem;
-  border: 1px solid var(--borda-forte);
+  border: 1px solid var(--borda-campo);
   border-radius: var(--raio-pequeno);
   background: #fffefb;
   color: var(--texto);
@@ -1531,7 +1525,7 @@ p.vazio {
 .pagina-login .titulo-pagina {
   width: 100%;
   max-width: 24rem;
-  margin: 0 auto 1rem;
+  margin: 0 auto 0.5rem;
 }
 
 /* Desktop: mais respiro, fixo em três cartões e lançamentos em duas colunas. */
@@ -1547,8 +1541,8 @@ p.vazio {
   }
 
   .lancar-grade {
-    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
-    gap: 2rem;
+    grid-template-columns: minmax(16rem, 36%) minmax(0, 1fr);
+    gap: 1.25rem;
     align-items: start;
   }
 
@@ -1558,10 +1552,10 @@ p.vazio {
 
   .lancar-form .formulario-rapido {
     position: sticky;
-    top: 1rem;
+    top: 5rem;
   }
 
-  .formulario-rapido .botao-primario,
+  .container > .formulario-rapido .botao-primario,
   .botao-perigo {
     width: auto;
     min-width: 12rem;
@@ -1580,10 +1574,6 @@ p.vazio {
 
   .container {
     padding: 2rem 1.5rem 3rem;
-  }
-
-  .container.pagina-inicio {
-    padding-top: 0;
   }
 
   .container.pagina-login {
@@ -1675,7 +1665,7 @@ p.vazio {
    neutros; o futuro tem borda tracejada. */
 .historico-cabecalho {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem 1rem;
@@ -1736,7 +1726,7 @@ a.calendario-dia:hover {
 }
 
 .calendario-fracao {
-  font-size: 0.625rem;
+  font-size: 0.75rem;
 }
 
 .calendario-dia.fora-do-mes {
@@ -1869,10 +1859,8 @@ a.calendario-dia:hover {
   margin: 0 0 0.375rem;
   padding: 0;
   color: var(--texto-medio);
-  font-size: 0.625rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .campo-dias-semana > div {
@@ -1939,5 +1927,187 @@ input[type="date"]:focus-within {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+/* Espaço de leitura e de foco entre os controles fixos. */
+html {
+  scroll-padding-top: 5rem;
+}
+
+.container {
+  overflow-wrap: anywhere;
+}
+
+.pagina-cabecalho > div {
+  flex: 1 1 10rem;
+}
+
+.pagina-cabecalho .nota {
+  margin-bottom: 0;
+}
+
+.paineis {
+  display: grid;
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.paineis > * {
+  min-width: 0;
+}
+
+.paineis .lista-mes {
+  margin-bottom: 0;
+}
+
+@media (min-width: 900px) {
+  .paineis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 719px) {
+  html {
+    scroll-padding-bottom: calc(var(--barra-altura) + env(safe-area-inset-bottom));
+  }
+
+  .rotina > div:first-child {
+    padding-inline: 0.75rem;
+  }
+}
+
+.formulario-rapido > *,
+.cartao-login input,
+.formulario-rapido .campo {
+  min-width: 0;
+}
+
+.formulario-rapido > .campo + label {
+  margin-top: 0.375rem;
+}
+
+[aria-invalid="true"].campo,
+.cartao-login [aria-invalid="true"] {
+  border-color: var(--negativo);
+}
+
+.form-novo {
+  max-width: 40rem;
+  margin-bottom: 1rem;
+}
+
+.form-novo > summary.acao {
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--raio-pequeno);
+  border: 1px solid var(--borda-forte);
+  background: var(--superficie);
+  text-decoration: none;
+}
+
+.form-novo > summary:hover,
+.form-novo[open] > summary.acao {
+  background: var(--acento-fraco);
+}
+
+.rotina .form-novo {
+  margin-bottom: 0;
+}
+
+.categorias .movimento {
+  padding-block: 0.25rem;
+}
+
+.categorias .movimento-linha {
+  align-items: center;
+}
+
+.movimento-acoes {
+  flex-wrap: wrap;
+}
+
+.total-mes strong {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.total-previstos .rotulo {
+  margin: 0;
+}
+
+.total-previstos,
+.total-mes {
+  gap: 0.5rem;
+  padding-bottom: 0.25rem;
+}
+
+.lista-mes > .total-mes:first-child {
+  margin: 0;
+  padding: 0 0 1rem;
+  border-top: none;
+  border-bottom: 1px solid var(--borda);
+}
+
+.relatorio-resumo:hover .movimento-descricao {
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .total-previstos strong,
+  .total-mes strong {
+    font-size: 1.125rem;
+  }
+
+  .relatorio-resumo {
+    gap: 0.5rem;
+  }
+
+  .campo-duplo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mostrar-senha:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.mostrar-senha input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--verde);
+}
+
+.bloco > .formulario-rapido {
+  margin: 1rem 0;
+  padding: 1rem 0 0;
+  border: none;
+  border-top: 1px solid var(--borda);
+  border-radius: 0;
+}
+
+.paineis .secao-titulo {
+  margin-bottom: 1rem;
+}
+
+.check-tarefa-rotulo {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .check-tarefa-rotulo {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.125rem;
+  }
+
+  .previsto-meta .separador {
+    display: none;
   }
 }

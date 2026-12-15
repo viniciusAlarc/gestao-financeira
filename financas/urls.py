@@ -79,6 +79,11 @@ urlpatterns = [
         views.importar_pluggy_tarefa,
         name="importar_pluggy_tarefa",
     ),
+    path(
+        "api/muse/financial-summary/",
+        views.muse_financial_summary,
+        name="muse_financial_summary",
+    ),
     path("atualizar-pluggy/", views.atualizar_pluggy, name="atualizar_pluggy"),
     path("contas/", views.contas, name="contas"),
     path("contas/<int:pk>/editar/", views.editar_conta, name="editar_conta"),

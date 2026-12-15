@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load financas_extra %}
+{% load financas_extra l10n %}
 
 {% block titulo %}Início{% endblock %}
 
+{% block classe_main %} pagina-ampla{% endblock %}
 {% block conteudo %}
 <header class="pagina-cabecalho">
   <div>
@@ -25,10 +26,13 @@
 <section class="saldo" aria-label="Saldo das contas">
   <h2 class="rotulo-bloco">Saldo das contas</h2>
   <p class="saldo-numero {% if saldo < 0 %}numero-saldo-negativo{% else %}numero-saldo-positivo{% endif %}">{{ saldo|dinheiro }}</p>
-  <p class="nota">Soma das contas ativas, calculada a cada leitura.</p>
+  <p class="nota">Total das contas ativas</p>
   <form method="post" action="{% url 'financas:atualizar_pluggy' %}">
     {% csrf_token %}
-    <button type="submit" class="botao-secundario">Atualizar agora</button>
+    <button type="submit" class="botao-secundario">
+      <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+      Atualizar agora
+    </button>
   </form>
 </section>
 
@@ -37,8 +41,8 @@
     <section class="bloco" aria-label="Livre no mês">
       <h2 class="rotulo-bloco">Livre no mês</h2>
       <p class="valor-grande{% if livre < 0 %} alerta{% endif %}">{{ livre|dinheiro }}</p>
-      <p class="nota">Entradas {{ entradas_planejadas|dinheiro }} − gastos fixos {{ compromissos_planejados|dinheiro }} − gastos variáveis {{ destinacoes_planejadas|dinheiro }}.</p>
-      <p class="nota">É o que ainda está livre para o resto do mês.</p>
+      {% include "_resumo_plano.html" with entradas=entradas_planejadas fixos=compromissos_planejados variaveis=destinacoes_planejadas only %}
+      {% if livre < 0 %}<p class="nota alerta">O plano ultrapassa as entradas do mês.</p>{% endif %}
     </section>
 
     <div class="resumo-linhas">
@@ -46,7 +50,7 @@
         <span class="resumo-linha-texto">
           <span class="resumo-linha-rotulo">Falta pagar</span>
           <span class="resumo-linha-meta">
-            {% if qtd_aberta %}{{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}{% if proximas_contas %} · {{ proximas_contas.0.descricao }} vence {{ proximas_contas.0.vencimento|date:"d/m" }}{% endif %}{% else %}Nada em aberto neste mês{% endif %}
+            {% if qtd_aberta %}{{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}{% if proximas_contas %} · {{ proximas_contas.0.descricao }} {% if proximas_contas.0.vencimento < hoje %}venceu{% else %}vence{% endif %} {{ proximas_contas.0.vencimento|date:"d/m" }}{% endif %}{% else %}Nada em aberto neste mês{% endif %}
           </span>
         </span>
         <span class="resumo-linha-valor">{{ previsto_aberto|dinheiro }}</span>
@@ -55,31 +59,31 @@
       <a class="resumo-linha" href="{% url 'financas:lancamentos' %}">
         <span class="resumo-linha-texto">
           <span class="resumo-linha-rotulo">Gasto realizado</span>
-          <span class="resumo-linha-meta">Tudo o que já saiu no mês</span>
+          <span class="resumo-linha-meta">Despesas incluídas no relatório</span>
         </span>
         <span class="resumo-linha-valor">{{ gasto_mes|dinheiro }}</span>
         <span class="resumo-linha-seta" aria-hidden="true">→</span>
       </a>
     </div>
 
-    <section class="bloco" aria-label="Para onde foi">
-      <h2 class="rotulo-bloco">Para onde foi <span class="tag">no mês</span></h2>
-      {% if top_categorias %}
-      <ul class="categoria-preview">
-        {% for item in top_categorias %}
-        <li>
-          <span class="categoria-preview-nome">{{ item.categoria__nome }}</span>
-          <span class="categoria-preview-valor">{{ item.percentual|porcentagem }} · {{ item.total|dinheiro }}</span>
-          <span class="categoria-preview-barra" aria-hidden="true"><span style="width: {{ item.percentual }}%"></span></span>
-        </li>
-        {% endfor %}
-      </ul>
-      <p class="nota"><a href="{% url 'financas:relatorio' %}">Ver o relatório completo →</a></p>
-      {% else %}
-      <p class="vazio">Nenhum gasto neste mês. <a href="{% url 'financas:lancamentos' %}">Lance o primeiro</a>.</p>
-      {% endif %}
-    </section>
   </div>
+  <section class="bloco" aria-label="Para onde foi">
+    <h2 class="rotulo-bloco">Para onde foi <span class="tag">no mês</span></h2>
+    {% if top_categorias %}
+    <ul class="categoria-preview">
+      {% for item in top_categorias %}
+      <li>
+        <span class="categoria-preview-nome">{{ item.categoria__nome }}</span>
+        <span class="categoria-preview-valor">{{ item.percentual|porcentagem }} · {{ item.total|dinheiro }}</span>
+        <span class="categoria-preview-barra" aria-hidden="true"><span style="width: {{ item.percentual|unlocalize }}%"></span></span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="nota"><a href="{% url 'financas:relatorio' %}">Ver o relatório completo →</a></p>
+    {% else %}
+    <p class="vazio">Nenhum gasto neste mês. <a href="{% url 'financas:lancamentos' %}?novo=1#novo">Lance o primeiro</a>.</p>
+    {% endif %}
+  </section>
 
   <aside class="inicio-lado" aria-label="Próximas contas">
     <section class="bloco">
@@ -90,7 +94,7 @@
         <li>
           <span class="conta-preview-nome">{{ conta.descricao }}</span>
           <span class="conta-preview-valor">{{ conta.valor|dinheiro }}</span>
-          <span class="conta-preview-data">vence {{ conta.vencimento|date:"d/m" }}</span>
+          <span class="conta-preview-data">{% if conta.vencimento < hoje %}Venceu{% else %}Vence{% endif %} {{ conta.vencimento|date:"d/m" }}</span>
         </li>
         {% endfor %}
       </ul>

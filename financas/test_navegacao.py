@@ -64,13 +64,13 @@ class BotaoLancarTests(BaseNavegacao):
         ):
             with self.subTest(tela=nome):
                 corpo = self.corpo(nome)
-                self.assertIn('class="lancar-flutuante"', corpo)
+                self.assertIn('class="lancar-topo"', corpo)
                 self.assertIn(f'href="{href}"', corpo)
 
     def test_botao_nao_aparece_sem_login(self):
         self.client.logout()
         corpo = self.client.get(reverse("financas:login")).content.decode()
-        self.assertNotIn("lancar-flutuante", corpo)
+        self.assertNotIn("lancar-topo", corpo)
 
     def test_formulario_de_lancamento_e_o_alvo_do_botao(self):
         corpo = self.corpo("lancamentos")
@@ -103,24 +103,10 @@ class CelularTests(BaseNavegacao):
         self.assertIn(".navegacao .nav-completo", css)
         self.assertIn("display: none;", css)
 
-    def test_fab_fica_abaixo_do_topo_da_barra(self):
-        navegacao = (
-            Path(settings.BASE_DIR)
-            / "financas"
-            / "static"
-            / "financas"
-            / "navegacao.css"
-        ).read_text(encoding="utf-8")
-        app = (
-            Path(settings.BASE_DIR)
-            / "financas"
-            / "static"
-            / "financas"
-            / "app.css"
-        ).read_text(encoding="utf-8")
-        # O .topo é uma pilha com z-index 10; o FAB usa 5 para o "Mais" cobrir.
-        self.assertIn("z-index: 5;", navegacao)
-        self.assertIn("z-index: 10;", app)
+    def test_lancar_fica_no_cabecalho_fora_da_barra_inferior(self):
+        corpo = self.corpo("inicio")
+        topo = corpo.split("</header>", 1)[0]
+        self.assertIn('class="lancar-topo"', topo.split("</nav>", 1)[1])
 
 
 class MenuSuspensoTests(BaseNavegacao):

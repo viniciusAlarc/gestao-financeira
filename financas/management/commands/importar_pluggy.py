@@ -1,18 +1,26 @@
 """Importa o extrato da Pluggy (Open Finance) para os movimentos (fase 7).
 
-Lê as contas do item configurado em `PLUGGY_ITEM_ID` e as transações da conta
-escolhida, e grava `Movimento` com `origem = pluggy`. Com `--dry-run`, mostra o
-que faria sem gravar nada e sem criar categoria nem usuário.
+Suporta dois modos:
+- Uma conta por vez: `--conta "Conta corrente"` (usa `PLUGGY_CLIENT_ID`,
+  `PLUGGY_CLIENT_SECRET` e `PLUGGY_ITEM_ID` do `.env`).
+- Múltiplas conexões (ex.: conta sua e da esposa): defina `PLUGGY_CONEXOES`
+  no `.env` e rode sem `--conta` (importa todas em sequência) ou com
+  `--conexao vinicius` (importa só uma).
+
+Com `--dry-run`, mostra o que faria sem gravar nada e sem criar categoria nem
+usuário.
 
 Uso:
+    .venv/bin/python manage.py importar_pluggy --dry-run
+    .venv/bin/python manage.py importar_pluggy --conexao vinicius --dry-run
     .venv/bin/python manage.py importar_pluggy --conta "Conta corrente" --dry-run
 
-Sem `--pluggy-conta`, o comando usa a única conta bancária (`BANK`) do item; se
-houver mais de uma, lista os ids e pede a escolha. `--desde` e `--ate`
-(AAAA-MM-DD) limitam o período e são inclusivos.
+Sem `--pluggy-conta` (ou `PLUGGY_<NOME>_CONTA_ID`), o comando usa a única conta
+bancária (`BANK`) do item; se houver mais de uma, lista os ids e pede a escolha.
+`--desde` e `--ate` (AAAA-MM-DD) limitam o período e são inclusivos.
 
-Sai com código 1 quando alguma transação é recusada (erro), mesmo que as demais
-tenham sido importadas.
+Sai com código 1 quando alguma transação é recusada (erro) ou alguma conexão
+falha, mesmo que as demais tenham sido importadas.
 """
 
 from datetime import date
@@ -21,7 +29,12 @@ from django.core.management.base import BaseCommand, CommandError
 
 from financas.importacao_pluggy import importar_transacoes
 from financas.models import Conta
-from financas.pluggy_api import ErroPluggy, PluggyCliente
+from financas.pluggy_api import (
+    ErroConfiguracaoPluggy,
+    ErroPluggy,
+    PluggyCliente,
+    ler_conexoes_pluggy,
+)
 
 
 class Command(BaseCommand):
@@ -29,7 +42,15 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--conta", required=True, help="Nome exato da conta de destino no app."
+            "--conta",
+            help="Nome exato da conta de destino no app (modo de conta única).",
+        )
+        parser.add_argument(
+            "--conexao",
+            help=(
+                "Nome de uma conexão configurada em PLUGGY_CONEXOES "
+                "(ex.: vinicius). Sem --conta nem --conexao, importa todas."
+            ),
         )
         parser.add_argument(
             "--pluggy-conta",
@@ -51,16 +72,109 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opcoes):
-        conta = self._achar_conta(opcoes["conta"])
         desde = self._ler_data("--desde", opcoes["desde"])
         ate = self._ler_data("--ate", opcoes["ate"])
         if desde and ate and desde > ate:
             raise CommandError("--desde não pode ser depois de --ate.")
 
-        cliente = PluggyCliente()
+        nome_conta = opcoes.get("conta")
+        nome_conexao = opcoes.get("conexao")
+        if nome_conta and nome_conexao:
+            raise CommandError("Use --conta ou --conexao, não os dois juntos.")
+
+        if nome_conta:
+            self._importar_uma(
+                nome_conta=nome_conta,
+                cliente=PluggyCliente(),
+                item_id=None,
+                pluggy_conta_id=opcoes["pluggy_conta"],
+                desde=desde,
+                ate=ate,
+                dry_run=opcoes["dry_run"],
+            )
+            return
+
+        try:
+            conexoes = ler_conexoes_pluggy()
+        except ErroConfiguracaoPluggy as erro:
+            raise CommandError(f"Pluggy: {erro}") from erro
+
+        if not conexoes:
+            raise CommandError(
+                "Nenhuma conexão Pluggy configurada. Defina PLUGGY_CONEXOES ou "
+                "IMPORT_CONTA no .env, ou informe --conta."
+            )
+
+        if nome_conexao:
+            alvo = next(
+                (c for c in conexoes if c.nome.lower() == nome_conexao.lower()),
+                None,
+            )
+            if alvo is None:
+                disponiveis = ", ".join(c.nome for c in conexoes)
+                raise CommandError(
+                    f"Conexão Pluggy não encontrada: {nome_conexao!r}. "
+                    f"Conexões configuradas: {disponiveis}."
+                )
+            self._importar_conexao(
+                alvo,
+                pluggy_conta_override=opcoes["pluggy_conta"],
+                desde=desde,
+                ate=ate,
+                dry_run=opcoes["dry_run"],
+            )
+            return
+
+        falhas = []
+        for conexao in conexoes:
+            self.stdout.write(f"--- Conexão: {conexao.nome} ---")
+            try:
+                self._importar_conexao(
+                    conexao,
+                    pluggy_conta_override=opcoes["pluggy_conta"],
+                    desde=desde,
+                    ate=ate,
+                    dry_run=opcoes["dry_run"],
+                )
+            except CommandError as erro:
+                falhas.append((conexao.nome, str(erro)))
+                self.stderr.write(f"Erro na conexão {conexao.nome}: {erro}")
+
+        if falhas:
+            resumo = "; ".join(f"{nome}: {motivo}" for nome, motivo in falhas)
+            raise CommandError(f"Falha na importação de: {resumo}")
+
+    def _importar_conexao(
+        self, conexao, pluggy_conta_override=None, desde=None, ate=None, dry_run=False
+    ):
+        cliente = PluggyCliente(
+            client_id=conexao.client_id or None,
+            client_secret=conexao.client_secret or None,
+        )
+        self._importar_uma(
+            nome_conta=conexao.conta,
+            cliente=cliente,
+            item_id=conexao.item_id or None,
+            pluggy_conta_id=pluggy_conta_override or conexao.pluggy_conta_id or None,
+            desde=desde,
+            ate=ate,
+            dry_run=dry_run,
+        )
+
+    def _importar_uma(
+        self,
+        nome_conta,
+        cliente,
+        item_id,
+        pluggy_conta_id,
+        desde,
+        ate,
+        dry_run,
+    ):
+        conta = self._achar_conta(nome_conta)
         try:
             conta_pluggy = self._escolher_conta_pluggy(
-                cliente, opcoes["pluggy_conta"]
+                cliente, pluggy_conta_id, item_id=item_id
             )
             transacoes = cliente.transacoes(
                 conta_pluggy["id"], desde=desde, ate=ate
@@ -68,9 +182,7 @@ class Command(BaseCommand):
         except ErroPluggy as erro:
             raise CommandError(f"Pluggy: {erro}") from erro
 
-        relatorio = importar_transacoes(
-            transacoes, conta, dry_run=opcoes["dry_run"]
-        )
+        relatorio = importar_transacoes(transacoes, conta, dry_run=dry_run)
         self._imprimir_resumo(relatorio, conta, conta_pluggy)
 
         if relatorio.erros:
@@ -100,9 +212,9 @@ class Command(BaseCommand):
                 f"{rotulo} inválida: {texto!r} (use o formato AAAA-MM-DD)"
             ) from erro
 
-    def _escolher_conta_pluggy(self, cliente, id_pedido):
+    def _escolher_conta_pluggy(self, cliente, id_pedido, item_id=None):
         """Devolve a conta da Pluggy a ler, exigindo escolha quando há ambiguidade."""
-        contas = cliente.contas()
+        contas = cliente.contas(item_id=item_id) if item_id else cliente.contas()
         if id_pedido:
             for conta in contas:
                 if conta.get("id") == id_pedido:

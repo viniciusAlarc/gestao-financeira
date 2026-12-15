@@ -184,17 +184,19 @@ A Pluggy não exige certificado de cliente e `api.pluggy.ai` está na allowlist 
 PythonAnywhere, então o próprio app fala direto com a API:
 
 - **Botão "Atualizar agora" (no Início):** chama `POST /atualizar-pluggy/`, que executa
-  `importar_pluggy` (últimos 7 dias) para a conta de `IMPORT_CONTA` e volta para o Início com a
-  confirmação.
+  `importar_pluggy` (últimos 7 dias) para todas as conexões de `PLUGGY_CONEXOES` (ou para
+  `IMPORT_CONTA`, no modo legado de 1 conta) e volta para o Início com a confirmação.
 - **Rotina automática 2x ao dia:** o workflow `.github/workflows/importar-pluggy.yml` (10:00 e
   19:00 UTC, ou à mão por `workflow_dispatch`) faz `POST /tarefas/importar-pluggy/` com o header
   `X-Import-Token` igual a `IMPORT_TOKEN`.
-- **No `.env` do servidor:** `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID`,
-  `IMPORT_CONTA` e `IMPORT_TOKEN`.
+- **No `.env` do servidor:** `PLUGGY_CONEXOES=vinicius,kethlen` + `PLUGGY_<NOME>_CLIENT_ID`,
+  `PLUGGY_<NOME>_CLIENT_SECRET`, `PLUGGY_<NOME>_ITEM_ID`, `PLUGGY_<NOME>_CONTA` (e opcional
+  `PLUGGY_<NOME>_CONTA_ID`) para cada conexão, além de `IMPORT_TOKEN`.
 - **No GitHub:** secret `IMPORT_TOKEN` (o mesmo do `.env` do servidor).
 
-O endpoint responde `403` sem o token e `500` se `IMPORT_CONTA` não estiver configurada. A
-importação é idempotente pelo `id` da transação na Pluggy (`Movimento.id_externo`).
+O endpoint responde `403` sem o token e `500` se nenhuma conexão estiver configurada ou se alguma
+conexão falhar (mesmo quando a outra atualizou). A importação é idempotente pelo `id` da transação
+na Pluggy (`Movimento.id_externo`).
 
 ## Backup (obrigatório a partir de agora)
 

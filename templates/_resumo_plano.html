@@ -1,0 +1,6 @@
+{% load financas_extra %}
+<dl class="resumo-plano">
+  <div><dt>Entradas</dt><dd>{{ entradas|dinheiro }}</dd></div>
+  <div><dt>− gastos fixos</dt><dd>{{ fixos|dinheiro }}</dd></div>
+  <div><dt>− gastos variáveis</dt><dd>{{ variaveis|dinheiro }}</dd></div>
+</dl>

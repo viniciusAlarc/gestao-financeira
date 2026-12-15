@@ -2,11 +2,12 @@
 
 {% block titulo %}Categorias{% endblock %}
 
+{% block classe_main %} pagina-ampla{% endblock %}
 {% block conteudo %}
 <h1 class="titulo-pagina">Categorias</h1>
 
-<section class="lista-mes">
-  <h2 class="subtitulo">Nova categoria</h2>
+<details class="form-novo"{% if form.errors %} open{% endif %}>
+  <summary class="acao">+ Nova categoria</summary>
   <form method="post" class="formulario-rapido">
     {% csrf_token %}
     {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
@@ -29,7 +30,9 @@
     {% if form.ativa.errors %}<p class="erro" id="{{ form.ativa.auto_id }}_error" role="alert">{{ form.ativa.errors|join:" " }}</p>{% endif %}
     <button type="submit" class="botao-primario">Adicionar categoria</button>
   </form>
-</section>
+</details>
+
+<div class="paineis categorias">
 
 <section class="lista-mes">
   <h2 class="subtitulo">Despesas</h2>
@@ -66,4 +69,5 @@
     {% endfor %}
   </ul>
 </section>
+</div>
 {% endblock %}

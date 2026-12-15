@@ -16,8 +16,9 @@
 
 .inicio-grade {
   display: grid;
-  gap: 2rem;
-  margin-top: 1.5rem;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+  align-items: start;
 }
 
 .inicio-principal {
@@ -25,8 +26,7 @@
 }
 
 .resumo-linhas {
-  margin: 1.5rem 0;
-  border-top: 1px solid var(--borda);
+  margin: 0;
 }
 
 .resumo-linha {
@@ -35,7 +35,7 @@
   align-items: center;
   gap: 0.25rem 0.75rem;
   min-height: 44px;
-  margin: 0 -0.5rem;
+  margin: 0;
   padding: 0.75rem 0.5rem;
   border-bottom: 1px solid var(--borda-suave);
   color: var(--texto);
@@ -61,11 +61,8 @@
 
 .resumo-linha-meta {
   display: block;
-  overflow: hidden;
   color: var(--texto-suave);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 0.8125rem;
 }
 
 .resumo-linha-valor {
@@ -153,7 +150,14 @@
 @media (min-width: 900px) {
   .inicio-grade {
     grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr);
-    gap: 2.5rem;
+  }
+
+  .inicio-principal {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: inherit;
+    align-items: center;
+    gap: inherit;
   }
 }
 
@@ -170,4 +174,57 @@
   .categoria-preview li:nth-child(n + 4) {
     display: none;
   }
+}
+
+.saldo {
+  display: grid;
+  align-items: center;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  background: var(--verde);
+  border-radius: var(--raio);
+  color: var(--creme);
+}
+
+.saldo .botao-secundario {
+  gap: 0.5rem;
+  margin-top: 1rem;
+  border: 1px solid var(--creme-suave);
+  background: transparent;
+  color: var(--creme);
+}
+
+.saldo .botao-secundario:hover {
+  background: var(--verde-alto);
+}
+
+.saldo button:focus-visible {
+  outline-color: var(--creme);
+}
+
+@media (min-width: 680px) {
+  .saldo {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1rem;
+  }
+
+  .saldo form {
+    grid-area: 1 / 2 / 4 / 3;
+  }
+
+  .saldo .botao-secundario {
+    margin: 0;
+  }
+}
+
+.inicio-grade .nota a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.categoria-preview li {
+  row-gap: 0.5rem;
+  padding-block: 0.75rem;
 }

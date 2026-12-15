@@ -3,6 +3,46 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-15 — Endpoint somente leitura para consulta e resumo semanal via Muse (WhatsApp)
+
+**Pedido e decisão do dono:**
+1. Expor um endpoint somente leitura em JSON para o conector do **Muse** (WhatsApp), permitindo tanto o resumo semanal automático quanto consultas em tempo real (saldo, livre no mês, gastos fixos em aberto e gastos por categoria).
+2. Aprovada a exposição dos totais do mês ao Muse (regra 2 do projeto) usando token exclusivo somente leitura (`MUSE_TOKEN` no `.env`), sem reaproveitar `IMPORT_TOKEN`.
+
+**Mudou:**
+- `financas/muse_api.py`: criados `validar_token_muse`, `interpretar_mes` e `montar_resumo_financeiro`, reaproveitando exatamente as mesmas regras da tela Início (saldo só de contas ativas, planejado do mês, gasto realizado só de categorias com `entra_no_gasto=True`, gastos fixos em aberto com status `overdue`/`due_today`/`pending` e gastos por categoria com percentual e `planned`/`remaining` quando há destinação ativa). Valores monetários vão como strings decimais (`"1234.56"`) e datas em ISO 8601.
+- `financas/views.py` e `financas/urls.py`: adicionada a rota `GET /api/muse/financial-summary/` (`muse_financial_summary`), autenticada por `Authorization: Bearer <token>` via `secrets.compare_digest`, com `Cache-Control: no-store` e suporte opcional a `?month=AAAA-MM` e `?section=pending|categories`.
+- `financas/test_muse_api.py`: 11 testes cobrindo autenticação (sem header, token inválido, sem prefixo Bearer, `MUSE_TOKEN` ausente), `POST` bloqueado (405), cálculos completos batendo com a tela Início, status dos pendentes, filtros `?section=` e `?month=` (sem criar previstos retroativos em meses passados) e entradas inválidas (400).
+- `.env.example` e `PENDENCIAS.md`: documentada a variável `#MUSE_TOKEN=` e aberta a pendência `P2-24` para publicar e ativar no PythonAnywhere + Muse.
+
+**Testes:** 461 testes, todos verdes (linha de base: 450 + 11 novos).
+
+**Falta conferir na vila:** publicar no PythonAnywhere, definir `MUSE_TOKEN` no `.env` do servidor, testar o `GET /api/muse/financial-summary/` em produção e concluir o cadastro no Muse (P2-24).
+
+## 2026-12-15 — Revisão de interface para celular e desktop
+
+- Mantida a direção Verde profundo. O cabeçalho reúne marca, navegação e “+ Lançar”, liberando a área das listas. A barra inferior continua no celular. Escape fecha menus e devolve o foco ao controle.
+- Início e Mês compartilham o cálculo visual do valor livre, com parcelas alinhadas. O Início distingue contas vencidas e futuras. O Relatório exibe o total primeiro e mostra a participação de cada categoria. Corrigida a largura das barras com percentuais decimais em pt-BR.
+- Lançamentos, Rotina, Cadastros e Categorias aproveitam duas colunas quando há espaço. A criação de categorias fica recolhida com abertura em caso de erro. Contas, detalhes, formulários de edição e login receberam ajustes de contraste, espaçamento e foco. O login permite mostrar a senha.
+- Verificação local com dados inventados e SQLite em memória. Os 450 testes passaram com hash de senha acelerado para testes. No Chromium, 23 telas e estados em 11 larguras entre 320 e 1280 px, sem extrapolar a largura. Exercitados os menus, o fechamento por Escape, a expansão dos formulários e do relatório e o controle da senha. A verificação foi em navegador, sem aparelho físico ou publicação.
+
+## 2026-12-14 — Suporte a múltiplas conexões Pluggy (conta Vinícius e conta Kethlen)
+
+**Pedido e decisão do dono:**
+1. Retomar a integração com a Pluggy (Meu Pluggy) suportando **duas contas bancárias de CPFs diferentes** (Vinícius e Kethlen). Como o Meu Pluggy gratuito é individual por CPF, cada pessoa usa seu próprio login/credencial da Pluggy (Opção B) e cada banco importa para sua própria conta no app (Opção A; saldo somado no Início).
+2. Manter credenciais só no `.env` (sem migration nova no banco), via lista `PLUGGY_CONEXOES` + prefixo `PLUGGY_<NOME>_*`, preservando compatibilidade com o modo de 1 conta (`IMPORT_CONTA`).
+
+**Mudou:**
+- `financas/pluggy_api.py`: adicionados o dataclass `ConexaoPluggy` e a função `ler_conexoes_pluggy()` que lê `PLUGGY_CONEXOES` (ex.: `vinicius,kethlen`) e as variáveis `PLUGGY_<NOME>_CLIENT_ID`, `PLUGGY_<NOME>_CLIENT_SECRET`, `PLUGGY_<NOME>_ITEM_ID`, `PLUGGY_<NOME>_CONTA` e o opcional `PLUGGY_<NOME>_CONTA_ID` — validando campos faltantes sem expor segredos (G13) e mantendo fallback para o modo legado (`IMPORT_CONTA`).
+- `financas/management/commands/importar_pluggy.py`: `--conta` passou a ser opcional e entrou `--conexao <nome>`. Sem `--conta` nem `--conexao`, o comando importa todas as conexões de `PLUGGY_CONEXOES` em sequência; se uma falhar, continua para as demais e encerra com erro listando as falhas.
+- `financas/views.py`: extraído `_executar_importacao_pluggy(desde)` usado por `atualizar_pluggy` (botão "Atualizar agora") e `importar_pluggy_tarefa` (GitHub Actions). No modo múltiplas conexões, uma conta não trava a outra: o botão mostra mensagem de sucesso e/ou erro por conexão, e o endpoint da rotina devolve `conexoes` (200) ou `atualizadas` + `erros` (500 em falha parcial/total).
+- Testes: 16 testes novos em `financas/test_pluggy_api.py` (6), `financas/test_importacao_pluggy.py` (6), `financas/test_atualizar_pluggy.py` (2) e `financas/tests.py` (2), cobrindo leitura por prefixo, validação sem vazar segredo, modo legado, `--conexao`, importação de todas as conexões e falha parcial no comando, botão e endpoint.
+- Documentação: atualizados `.env.example`, `docs-dev/guias/OPERACAO.md`, `docs-dev/a-codar/03-deploy-pythonanywhere.md` e `PENDENCIAS.md` (aberta P2-23).
+
+**Testes:** 450 testes, todos verdes (linha de base: 434 + 16 novos).
+
+**Falta conferir na vila:** conectar as duas contas no Meu Pluggy (Vinícius e Kethlen), criar a conta da Kethlen no app, preencher `PLUGGY_CONEXOES` no `.env` (PC e servidor), testar `.venv/bin/python manage.py importar_pluggy --dry-run` e validar o botão **"Atualizar agora"** após o deploy (P2-23).
+
 ## 2026-12-08 — Horário opcional nas tarefas da rotina
 
 **Pedidos do dono:**

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
-{% load financas_extra %}
+{% load financas_extra l10n %}
 
 {% block titulo %}Cadastros{% endblock %}
 
+{% block classe_main %} pagina-ampla{% endblock %}
 {% block conteudo %}
 <header class="pagina-cabecalho">
   <div>
@@ -11,6 +12,7 @@
     <p class="nota">Editar aqui vale do mês atual para frente. Desativar para de gerar os meses seguintes e não apaga o histórico.</p>
   </div>
 </header>
+<div class="paineis">
 
 <section class="bloco">
   <h2 class="secao-titulo">Gastos fixos</h2>
@@ -67,5 +69,6 @@
   {% endfor %}
 </section>
 
+</div>
 <p class="voltar"><a href="{% url 'financas:previstos' %}">Voltar para o mês</a></p>
 {% endblock %}

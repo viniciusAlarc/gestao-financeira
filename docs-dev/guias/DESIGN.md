@@ -59,7 +59,7 @@ foi aplicada.
   sistema); legibilidade no sol; conferir contraste dos estados.
 - **Amostra:** `docs-dev/design/amostras/direcao-b.html`
 
-### C — Verde profundo · **proposta em 2026-11-26, sem decisão**
+### C — Verde profundo · **escolhida em 2026-11-26**
 
 - **Origem:** o dono enviou o print de um template de Squarespace ("Kinsley Prep") como referência.
   O CSS de campo do template confirmou a paleta (`--lightAccent-hsl: 27,26%,93%` ≈ `#F2EDE9` de fundo
@@ -154,9 +154,7 @@ a 1280px para conferir a leitura e a ausência de rolagem horizontal.
 
 As telas novas seguem a direção C e os anti-patterns da seção 4. Onde cada peça mora:
 
-- **Botão global "+ Lançar"** (`navegacao.css`): 48px, fundo `--verde`, raio pequeno, sem sombra;
-  flutua acima da barra no celular e no canto no desktop; `z-index: 5`, abaixo da pilha do topo
-  (10), para o "Mais" aberto cobrir o botão; aponta para `?novo=1#novo`.
+- **Botão global “+ Lançar”** (`navegacao.css`), revisado em 15/12. A ação acompanha a marca no cabeçalho fixo durante a rolagem e abre `?novo=1#novo`. A barra inferior fica livre para os cinco destinos. Escape fecha os menus e devolve o foco.
 - **Início** (`inicio.css`): saldo herói, "Livre no mês" com a conta por extenso, "Falta pagar" e
   "Gasto realizado" em linhas clicáveis, prévia de cinco categorias (três no celular) e "Primeiros
   passos" no estado vazio; duas colunas a partir de 900px.
@@ -167,7 +165,7 @@ As telas novas seguem a direção C e os anti-patterns da seção 4. Onde cada p
   no celular, com Valor, Categoria e Data e a descrição em detalhes; a linha é um link para a
   edição/detalhe, onde mora o Desfazer.
 - **Ajustes** (`navegacao.css`): menu no topo do desktop (Categorias, Contas, Sair) e Contas no
-  "Mais" do celular; no celular o Relatório do topo fica escondido e mora no "Mais", com ícone,
+  "Mais" do celular; no celular o Relatório do topo fica escondido e mora no "Mais", sem ícone,
   junto de Categorias, Contas e Sair. A tela de Contas usa o formulário padrão.
 - **Rotina**: lista primeiro e "Nova tarefa" atrás do "+"; o calendário usa a escala da seção 3,
   item 9.
@@ -176,3 +174,10 @@ As telas novas seguem a direção C e os anti-patterns da seção 4. Onde cada p
   `overflow-x: clip`.
 - **Foco de teclado:** `a`, `button`, `input`, `select`, `summary` e `textarea` têm o anel de 2px
   (`app.css`); o `<summary>` entrou na F6.
+
+
+## 9. Revisão responsiva de 15/12/2026
+
+- As páginas com painéis chegam a 70rem. Os formulários de edição e as listas simples mantêm largura de leitura de até 44rem. A partir de 900px, Rotina, Categorias e Cadastros usam duas colunas.
+- A superfície clara usa `--superficie` e os controles usam `--raio-pequeno`. Reservar a sombra leve aos menus. Os rótulos dos campos ficam em caixa normal.
+- Início e Mês usam `_resumo_plano.html` para alinhar as parcelas do planejamento. Os percentuais em texto seguem pt-BR. Para a largura das barras em CSS, aplicar `unlocalize` para produzir o ponto decimal.

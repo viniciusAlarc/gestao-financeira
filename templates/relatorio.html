@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load financas_extra %}
+{% load financas_extra l10n %}
 
 {% block titulo %}Relatório{% endblock %}
 
@@ -17,6 +17,7 @@
 </header>
 
 <section class="lista-mes">
+  <p class="total-mes"><span>Total de gastos do mês</span> <strong>{{ total_despesas|dinheiro }}</strong></p>
   {% if linhas %}
     <ul class="movimentos">
       {% for linha in linhas %}
@@ -26,6 +27,7 @@
             <span class="movimento-descricao">{{ linha.nome }}</span>
             <span class="movimento-percentual">{{ linha.percentual|porcentagem }}</span>
             <span class="movimento-valor valor-despesa">{{ linha.total|dinheiro }}</span>
+            <span class="categoria-preview-barra" aria-hidden="true"><span style="width: {{ linha.percentual|unlocalize }}%"></span></span>
           </summary>
           <ul class="relatorio-movimentos">
             {% for m in linha.movimentos %}
@@ -43,6 +45,5 @@
   {% else %}
     <p class="vazio">Nenhum gasto neste mês.</p>
   {% endif %}
-  <p class="total-mes"><span>Total de gastos do mês</span> <strong>{{ total_despesas|dinheiro }}</strong></p>
 </section>
 {% endblock %}
