@@ -169,13 +169,15 @@ class OrdenacaoHorarioTests(BaseHorario):
         self.criar_tarefa("Ontem manhã", horario=time(7, 30), criada_em=ontem)
 
         resposta = self.client.get(self.url_rotina(dia=ontem))
-        detalhe = resposta.context["detalhe"]
+        self.assertEqual(resposta.context["dia_selecionado"], ontem)
         self.assertEqual(
-            [item.tarefa.titulo for item in detalhe.itens],
+            [tarefa.titulo for tarefa in resposta.context["tarefas"]],
             ["Ontem manhã", "Ontem noite", "Ontem sem hora"],
         )
         self.assertContains(resposta, "07:30")
         self.assertContains(resposta, "20:00")
+        # Em dia anterior não exibe o destaque de atraso do dia atual.
+        self.assertNotContains(resposta, "tarefa-atrasada")
 
 
 class DestaqueAtrasoTests(BaseHorario):

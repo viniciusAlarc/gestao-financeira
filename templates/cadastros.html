@@ -8,7 +8,7 @@
 <header class="pagina-cabecalho">
   <div>
     <h1 class="olho">Cadastros</h1>
-    <p class="mes-atual">Gastos fixos e entradas que se repetem</p>
+    <p class="mes-atual">Gastos fixos, gastos variáveis e entradas que se repetem</p>
     <p class="nota">Editar aqui vale do mês atual para frente. Desativar para de gerar os meses seguintes e não apaga o histórico.</p>
   </div>
 </header>
@@ -42,6 +42,37 @@
     </div>
   {% empty %}
     <p class="vazio">Nenhum gasto fixo cadastrado.</p>
+  {% endfor %}
+</section>
+
+<section class="bloco">
+  <h2 class="secao-titulo">Gastos variáveis</h2>
+  {% for gasto in gastos_variaveis %}
+    <div class="dia">
+      <p class="dia-cabecalho">{% if gasto.dia_vencimento %}Todo dia {{ gasto.dia_vencimento }}{% else %}Sem dia fixo{% endif %} · {{ gasto.categoria.nome }}{% if not gasto.ativo %} · inativo{% endif %}</p>
+      <ul class="movimentos">
+        <li class="movimento">
+          <div class="movimento-conteudo">
+            <div class="movimento-linha">
+              <span class="movimento-descricao">{{ gasto.descricao }}</span>
+              <span class="movimento-valor">{{ gasto.valor|dinheiro }}</span>
+            </div>
+            <div class="movimento-acoes">
+              <a class="acao" href="{% url 'financas:editar_gasto_fixo' gasto.pk %}">Editar</a>
+              {% if gasto.ativo %}
+              <form method="post" action="{% url 'financas:desativar_gasto_fixo' gasto.pk %}" onsubmit="return confirm('Desativar {{ gasto.descricao|escapejs }}? O gasto variável aberto deste mês será removido.');">
+                {% csrf_token %}
+                <input type="hidden" name="voltar" value="cadastros">
+                <button type="submit" class="acao">Desativar</button>
+              </form>
+              {% endif %}
+            </div>
+          </div>
+        </li>
+      </ul>
+    </div>
+  {% empty %}
+    <p class="vazio">Nenhum gasto variável cadastrado.</p>
   {% endfor %}
 </section>
 

@@ -126,7 +126,7 @@ class TextosDeNavegacaoTests(BaseNavegacao):
     def test_mes_anuncia_o_plano_do_mes(self):
         corpo = self.corpo("previstos")
         self.assertIn(
-            "Plano do mês: entradas, gastos fixos e gastos variáveis.",
+            "Plano do mês: entradas e gastos previstos (fixos e variáveis).",
             corpo,
         )
 

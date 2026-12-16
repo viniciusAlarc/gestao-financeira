@@ -302,9 +302,9 @@ class CalendarioDosDiasTests(BaseDias):
             criada_em=self.mes_passado - timedelta(days=1),
         )
         resposta = self.client.get(self.url_rotina(dia=sabado))
-        detalhe = resposta.context["detalhe"]
-        self.assertEqual(detalhe.total, 0)
-        self.assertEqual(detalhe.itens, ())
+        self.assertEqual(resposta.context["dia_selecionado"], sabado)
+        self.assertEqual(resposta.context["total"], 0)
+        self.assertEqual(resposta.context["tarefas"], [])
 
     def test_detalhe_da_segunda_lista_a_tarefa(self):
         segunda = self.dia_com(SEGUNDA)
@@ -314,9 +314,10 @@ class CalendarioDosDiasTests(BaseDias):
             criada_em=self.mes_passado - timedelta(days=1),
         )
         resposta = self.client.get(self.url_rotina(dia=segunda))
-        detalhe = resposta.context["detalhe"]
+        self.assertEqual(resposta.context["dia_selecionado"], segunda)
         self.assertEqual(
-            [item.tarefa.titulo for item in detalhe.itens], ["Dias úteis"]
+            [tarefa.titulo for tarefa in resposta.context["tarefas"]],
+            ["Dias úteis"],
         )
 
     def test_tarefa_de_todos_os_dias_aparece_no_fim_de_semana(self):

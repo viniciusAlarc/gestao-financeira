@@ -31,6 +31,13 @@ class TipoValor(models.TextChoices):
     DESPESA = "despesa", "Despesa"
 
 
+class NaturezaGasto(models.TextChoices):
+    """Distingue gasto fixo (check direto) de variável (pede o valor ao dar check)."""
+
+    FIXO = "fixo", "Fixo"
+    VARIAVEL = "variavel", "Variável"
+
+
 class Conta(models.Model):
     """Onde o dinheiro está: carteira, conta corrente. O saldo sai da soma dos movimentos."""
 
@@ -238,6 +245,12 @@ class GastoFixo(models.Model):
     """
 
     descricao = models.CharField("descrição", max_length=120)
+    natureza = models.CharField(
+        "natureza",
+        max_length=10,
+        choices=NaturezaGasto.choices,
+        default=NaturezaGasto.FIXO,
+    )
     valor = models.DecimalField(
         "valor",
         max_digits=15,
@@ -247,7 +260,9 @@ class GastoFixo(models.Model):
     dia_vencimento = models.PositiveSmallIntegerField(
         "dia do vencimento",
         validators=[MinValueValidator(1), MaxValueValidator(31)],
-        help_text="Dia do mês (1 a 31); em mês mais curto, cai no último dia.",
+        null=True,
+        blank=True,
+        help_text="Dia do mês (1 a 31); em mês mais curto, cai no último dia. Opcional em gasto variável.",
     )
     categoria = models.ForeignKey(
         Categoria,
@@ -270,7 +285,15 @@ class GastoFixo(models.Model):
         verbose_name_plural = "gastos fixos"
 
     def __str__(self) -> str:
-        return f"{self.descricao} · todo dia {self.dia_vencimento} · {self.valor}"
+        dia = f"todo dia {self.dia_vencimento}" if self.dia_vencimento else "sem dia fixo"
+        return f"{self.descricao} · {dia} · {self.valor}"
+
+    def clean(self):
+        super().clean()
+        if self.natureza == NaturezaGasto.FIXO and self.dia_vencimento is None:
+            raise ValidationError(
+                {"dia_vencimento": "Informe o dia do vencimento para gasto fixo."}
+            )
 
 
 class EntradaFixa(models.Model):
@@ -434,13 +457,28 @@ class Previsto(models.Model):
         IGNORADO = "ignorado", "Ignorado"
 
     descricao = models.CharField("descrição", max_length=120)
+    natureza = models.CharField(
+        "natureza",
+        max_length=10,
+        choices=NaturezaGasto.choices,
+        default=NaturezaGasto.FIXO,
+    )
     valor = models.DecimalField(
         "valor",
         max_digits=15,
         decimal_places=2,
         validators=[MinValueValidator(VALOR_MINIMO)],
     )
-    vencimento = models.DateField("vencimento")
+    valor_pago = models.DecimalField(
+        "valor pago",
+        max_digits=15,
+        decimal_places=2,
+        validators=[MinValueValidator(VALOR_MINIMO)],
+        null=True,
+        blank=True,
+        help_text="Valor real informado ao dar check num gasto variável.",
+    )
+    vencimento = models.DateField("vencimento", null=True, blank=True)
     tipo = models.CharField(
         "tipo", max_length=10, choices=TipoValor.choices, default=TipoValor.DESPESA
     )
@@ -491,7 +529,7 @@ class Previsto(models.Model):
     )
 
     class Meta:
-        ordering = ["vencimento", "id"]
+        ordering = [models.F("vencimento").asc(nulls_last=True), "id"]
         verbose_name = "previsto"
         verbose_name_plural = "previstos"
         indexes = [
@@ -503,6 +541,10 @@ class Previsto(models.Model):
             models.CheckConstraint(
                 condition=Q(status="pago", movimento__isnull=False) | ~Q(status="pago"),
                 name="previsto_pago_tem_movimento",
+            ),
+            models.CheckConstraint(
+                condition=Q(valor_pago__isnull=True) | Q(status="ignorado"),
+                name="previsto_valor_pago_so_quando_resolvido",
             ),
             models.UniqueConstraint(
                 fields=["fixo", "competencia"],
@@ -517,7 +559,19 @@ class Previsto(models.Model):
         ]
 
     def __str__(self) -> str:
-        return f"{self.descricao} · vence {self.vencimento:%d/%m/%Y} · {self.valor}"
+        venc = f"vence {self.vencimento:%d/%m/%Y}" if self.vencimento else "sem vencimento"
+        return f"{self.descricao} · {venc} · {self.valor}"
+
+    @property
+    def eh_variavel(self) -> bool:
+        return self.natureza == NaturezaGasto.VARIAVEL
+
+    @property
+    def valor_efetivo(self) -> Decimal:
+        """Valor real pago (quando informado em gasto variável) ou o valor previsto."""
+        if self.status == self.Status.IGNORADO and self.valor_pago is not None:
+            return self.valor_pago
+        return self.valor
 
 
 class Tarefa(models.Model):

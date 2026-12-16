@@ -3,6 +3,42 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-16 — Rotina com seleção de data e atualização em tempo real (HTMX)
+
+**Pedido e decisão do dono:**
+1. Permitir selecionar qualquer data passada (ex.: ontem) na tela de **Rotina** e marcar/desmarcar tarefas daquela data em tempo real, atualizando a lista, o resumo e a cor/fração daquele dia no calendário sem recarregar a página.
+2. Unificar em **lista única guiada pela data selecionada** (hoje por padrão, ou qualquer dia anterior via seletor de data / setas `<` `>` / toque no calendário), eliminando o bloco duplicado `#detalhe-dia` abaixo do calendário.
+3. Manter a regra de exibir em dias passados apenas as tarefas que já existiam naquela data (`criada_em <= dia`) e valiam naquele dia da semana.
+
+**Mudou:**
+- `financas/views.py`: criado `_eh_htmx_painel_rotina` (diferencia requisições HTMX do painel `#painel-rotina` da navegação `hx-boost`) e `_contexto_rotina` (compartilhado por `rotina`, `concluir_tarefa` e `desfazer_conclusao_tarefa`). A lista principal consulta conclusões para `dia_selecionado` (padrão `hoje`), calcula setas de dia anterior/seguinte, bloqueia futuro, mantém o destaque `Atrasada` apenas para `hoje`, e devolve o fragmento `_painel_rotina.html` em tempo real quando a requisição vem do HTMX (preservando redirect com mensagens para fallback sem HTMX).
+- `templates/_painel_rotina.html` e `templates/rotina.html`: extraído o painel `#painel-rotina` com barra de seleção de data (rótulo `Hoje` / `Ontem` / dia da semana + `DD/MM/AAAA`, setas `<` `>`, `<input type="date" max="hoje">` e link `Voltar para hoje`), checkboxes com `hx-post` + `hx-trigger="change"` + `hx-target="#painel-rotina"` (atualizando lista, contador e cor do calendário de uma vez) e cliques no calendário e setas de mês também via `hx-get`. Removido o bloco separado `#detalhe-dia`.
+- `financas/static/financas/app.css` e `templates/base.html`: estilos da barra de data (`.rotina-data-barra`, `.rotina-data-input`, `.mes-seta.desabilitada`, alvo de toque ≥ 44px, sem filete colorido — G19), remoção das regras órfãs de `.detalhe-dia` e atualização do cache-buster de `app.css` para `2026-12-16a`.
+- `financas/test_historico_rotina.py`, `financas/test_horario_tarefa.py` e `financas/test_dias_da_tarefa.py`: adaptados para a lista unificada + 6 novos testes cobrindo seletor de data, atualização em tempo real via HTMX (lista + cor/fração no calendário ao concluir e desmarcar), troca de data parcial, preservação do `hx-boost` completo e recusa 400 para data futura/inválida via HTMX.
+
+**Testes:** 470 testes, todos verdes (linha de base: 464 + 6 novos).
+
+**Falta conferir na vila:** abrir `/rotina/` no celular e no desktop, trocar a data pelas setas, pelo campo de data e clicando num dia do calendário, e marcar/desmarcar tarefas de ontem conferindo a atualização imediata da cor no calendário.
+
+## 2026-12-15 — Unificação de gastos fixos e gastos variáveis como gastos previstos
+
+**Pedido e decisão do dono:**
+1. Tratar gastos variáveis também como gastos previstos, na mesma lista única da aba **Mês** (diferenciados pela tag **Variável**) e entrando no **"Falta pagar"** do **Início**.
+2. Cadastro de gasto variável com nome próprio, categoria, valor estimado e dia de vencimento opcional (em vez de um teto por categoria).
+3. Ao clicar no check de um gasto variável (1 check por mês), abrir campo inline para informar o valor real pago, gravar `valor_pago` no previsto do mês e riscar o item (sem criar `Movimento`, igual ao gasto fixo, para evitar duplicidade com a Pluggy); desmarcar limpa `valor_pago` e restaura o valor estimado.
+4. Preservar as tabelas antigas (`Destinacao` e `PlanoDestinacao`) no banco sem `DROP TABLE` (G3), apenas deixando de exibi-las nas telas.
+
+**Mudou:**
+- `financas/models.py` e `financas/migrations/0013_gasto_variavel_previsto.py`: adicionados `NaturezaGasto` (`fixo` / `variavel`), campo `natureza` em `GastoFixo` e `Previsto`, `valor_pago` em `Previsto` (com constraint `previsto_valor_pago_so_quando_resolvido`), `dia_vencimento` e `vencimento` opcionais, ordenação com `nulls_last=True` e propriedades `eh_variavel` e `valor_efetivo`.
+- `financas/gastos_fixos.py` e `financas/forms.py`: geração/atualização mensal de `Previsto` preservando `natureza` e vencimento opcional; novos formulários `GastoVariavelForm` e `ValorPagoForm`.
+- `financas/views.py` e `financas/muse_api.py`: `inicio`, `previstos`, `cadastros`, `editar_gasto_fixo`, `desativar_gasto_fixo`, `ignorar_previsto`, `reabrir_previsto` e `montar_resumo_financeiro` atualizados para a lista única de gastos previstos (com grupo **Sem data**), cálculo de `Livre no mês` usando `Coalesce("valor_pago", "valor")` nos variáveis e fluxo simétrico de check/desmarcar (G10).
+- `templates/previstos.html`, `templates/inicio.html`, `templates/cadastros.html`, `templates/editar_gasto_fixo.html`, `financas/static/financas/app.css`, `financas/static/financas/mes.css` e `templates/base.html`: lista única **Gastos previstos**, tag **Variável**, título riscado quando pago, formulário inline de `valor_pago` ao clicar no check do variável e seção **Gastos variáveis** em Cadastros.
+- Testes: atualizados `test_inicio.py`, `test_muse_api.py`, `test_destinacoes.py` e `test_mes.py` + 5 testes novos em `GastoVariavelPrevistoTests` cobrindo criação sem data, check com validação de `valor_pago` sem criar `Movimento`, reabrir limpando `valor_pago`, edição em Cadastros e constraint do banco.
+
+**Testes:** 464 testes, todos verdes (linha de base: 461).
+
+**Falta conferir na vila:** aplicar a migration `0013_gasto_variavel_previsto` no PC e no servidor (P2-22), recadastrar os gastos variáveis desejados com nome próprio e testar o check com campo de valor na aba Mês.
+
 ## 2026-12-15 — Endpoint somente leitura para consulta e resumo semanal via Muse (WhatsApp)
 
 **Pedido e decisão do dono:**

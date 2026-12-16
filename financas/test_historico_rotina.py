@@ -255,14 +255,16 @@ class TelaDoHistoricoTests(BaseHistorico):
             with self.subTest(valor=valor):
                 resposta = self.client.get(f"{reverse('financas:rotina')}?dia={valor}")
                 self.assertEqual(resposta.status_code, 200)
-                self.assertIsNone(resposta.context["detalhe"])
+                self.assertEqual(resposta.context["dia_selecionado"], self.hoje)
+                self.assertTrue(resposta.context["eh_hoje"])
 
     def test_dia_futuro_nao_abre_detalhe(self):
         amanha = self.hoje + timedelta(days=1)
         resposta = self.client.get(
             f"{reverse('financas:rotina')}?dia={amanha:%Y-%m-%d}"
         )
-        self.assertIsNone(resposta.context["detalhe"])
+        self.assertEqual(resposta.context["dia_selecionado"], self.hoje)
+        self.assertTrue(resposta.context["eh_hoje"])
         self.assertEqual(
             resposta.context["mes_atual"], self.hoje.replace(day=1)
         )
@@ -275,24 +277,24 @@ class DetalheDoDiaTests(BaseHistorico):
         self.concluir(agua, self.dia2)
 
         resposta = self.client.get(self.url_rotina(dia=self.dia2))
-        detalhe = resposta.context["detalhe"]
-        self.assertEqual(detalhe.data, self.dia2)
-        self.assertEqual(detalhe.total, 2)
-        self.assertEqual(detalhe.concluidas, 1)
+        self.assertEqual(resposta.context["dia_selecionado"], self.dia2)
+        self.assertFalse(resposta.context["eh_hoje"])
+        self.assertEqual(resposta.context["total"], 2)
+        self.assertEqual(resposta.context["concluidas"], 1)
         self.assertContains(resposta, "Tomar água")
         self.assertContains(resposta, "Ler")
-        self.assertContains(resposta, "Concluída")
-        self.assertContains(resposta, "Em aberto")
-        self.assertContains(resposta, "Fechar detalhe")
+        self.assertContains(resposta, "Voltar para hoje")
+        self.assertContains(
+            resposta,
+            f"1 de 2</strong> concluídas em {self.dia2:%d/%m/%Y}",
+            html=False,
+        )
 
     def test_detalhe_nao_mostra_tarefa_criada_depois(self):
         self.criar_tarefa("Mais tarde", self.dia3)
         resposta = self.client.get(self.url_rotina(dia=self.dia2))
-        detalhe = resposta.context["detalhe"]
-        self.assertEqual(detalhe.total, 0)
-        self.assertEqual(detalhe.itens, ())
-        # A lista de tarefas de hoje continua na tela (a tarefa existe e está
-        # ativa); quem não pode listá-la é o bloco do detalhe do dia.
+        self.assertEqual(resposta.context["total"], 0)
+        self.assertEqual(resposta.context["tarefas"], [])
         self.assertContains(resposta, "Nenhuma tarefa neste dia")
 
     def test_detalhe_do_outro_perfil_mostra_so_as_tarefas_dele(self):
@@ -303,16 +305,15 @@ class DetalheDoDiaTests(BaseHistorico):
         resposta = self.client.get(
             self.url_rotina(perfil=self.esposa, dia=self.dia2)
         )
-        detalhe = resposta.context["detalhe"]
-        self.assertEqual(detalhe.total, 1)
-        self.assertEqual(detalhe.concluidas, 1)
+        self.assertEqual(resposta.context["total"], 1)
+        self.assertEqual(resposta.context["concluidas"], 1)
         self.assertContains(resposta, "Alongar")
         self.assertNotContains(resposta, "Tomar água")
 
     def test_detalhe_do_dia_sem_tarefas(self):
         resposta = self.client.get(self.url_rotina(dia=self.dia1))
-        self.assertEqual(resposta.context["detalhe"].total, 0)
-        self.assertContains(resposta, "Nenhuma tarefa neste dia")
+        self.assertEqual(resposta.context["total"], 0)
+        self.assertContains(resposta, "Nenhuma tarefa ainda")
 
     def test_detalhe_do_dia_de_hoje_reflete_o_check(self):
         tarefa = self.criar_tarefa("Tomar água", self.dia1)
@@ -320,14 +321,14 @@ class DetalheDoDiaTests(BaseHistorico):
         resposta = self.client.get(
             f"{reverse('financas:rotina')}?dia={self.hoje:%Y-%m-%d}"
         )
-        detalhe = resposta.context["detalhe"]
-        self.assertEqual(detalhe.total, 1)
-        self.assertEqual(detalhe.concluidas, 1)
+        self.assertEqual(resposta.context["dia_selecionado"], self.hoje)
+        self.assertEqual(resposta.context["total"], 1)
+        self.assertEqual(resposta.context["concluidas"], 1)
 
     def test_detalhe_de_outro_mes_abre_o_mes_do_dia(self):
         resposta = self.client.get(self.url_rotina(dia=self.dia3))
         self.assertEqual(resposta.context["mes_atual"], self.mes_passado)
-        self.assertEqual(resposta.context["detalhe"].data, self.dia3)
+        self.assertEqual(resposta.context["dia_selecionado"], self.dia3)
 
 
 class FuncoesDoHistoricoTests(BaseHistorico):
@@ -353,6 +354,11 @@ class FuncoesDoHistoricoTests(BaseHistorico):
 
 
 class AlterarDiaAnteriorTests(BaseHistorico):
+    HTMX_PAINEL = {
+        "HTTP_HX_REQUEST": "true",
+        "HTTP_HX_TARGET": "painel-rotina",
+    }
+
     def test_detalhe_mostra_checkbox_com_data_do_dia(self):
         agua = self.criar_tarefa("Tomar água", self.dia1)
         ler = self.criar_tarefa("Ler", self.dia1)
@@ -379,7 +385,7 @@ class AlterarDiaAnteriorTests(BaseHistorico):
         )
         self.assertRedirects(
             resposta,
-            f"{self.url_rotina(dia=self.dia2)}#detalhe-dia",
+            self.url_rotina(dia=self.dia2),
         )
         self.assertTrue(
             ConclusaoTarefa.objects.filter(tarefa=tarefa, data=self.dia2).exists()
@@ -399,7 +405,7 @@ class AlterarDiaAnteriorTests(BaseHistorico):
         )
         self.assertRedirects(
             resposta,
-            f"{self.url_rotina(dia=self.dia2)}#detalhe-dia",
+            self.url_rotina(dia=self.dia2),
         )
         self.assertFalse(
             ConclusaoTarefa.objects.filter(tarefa=tarefa, data=self.dia2).exists()
@@ -428,8 +434,96 @@ class AlterarDiaAnteriorTests(BaseHistorico):
         )
         self.assertRedirects(
             resposta,
-            f"{self.url_rotina(perfil=self.esposa, dia=self.dia2)}#detalhe-dia",
+            self.url_rotina(perfil=self.esposa, dia=self.dia2),
         )
         self.assertTrue(
             ConclusaoTarefa.objects.filter(tarefa=dela, data=self.dia2).exists()
         )
+
+    def test_seletor_de_data_exibe_setas_input_e_desabilita_futuro_em_hoje(self):
+        resposta_hoje = self.client.get(self.url_rotina())
+        ontem = self.hoje - timedelta(days=1)
+        self.assertContains(resposta_hoje, f'value="{self.hoje:%Y-%m-%d}"')
+        self.assertContains(resposta_hoje, f'max="{self.hoje:%Y-%m-%d}"')
+        self.assertEqual(
+            resposta_hoje.context["url_dia_anterior"],
+            self.url_rotina(dia=ontem),
+        )
+        self.assertEqual(resposta_hoje.context["url_dia_seguinte"], "")
+        self.assertNotContains(resposta_hoje, "Voltar para hoje")
+
+        resposta_ontem = self.client.get(self.url_rotina(dia=ontem))
+        self.assertContains(resposta_ontem, "Ontem")
+        self.assertContains(resposta_ontem, "Voltar para hoje")
+        self.assertEqual(
+            resposta_ontem.context["url_dia_seguinte"],
+            reverse("financas:rotina"),
+        )
+
+    def test_htmx_concluir_em_dia_anterior_atualiza_lista_e_cor_do_calendario(self):
+        agua = self.criar_tarefa("Tomar água", self.dia1)
+        self.criar_tarefa("Ler", self.dia1)
+
+        resposta = self.client.post(
+            reverse("financas:concluir_tarefa", args=[agua.pk]),
+            {"dia": f"{self.dia2:%Y-%m-%d}"},
+            **self.HTMX_PAINEL,
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotContains(resposta, "<!DOCTYPE html>")
+        self.assertContains(resposta, 'id="painel-rotina"')
+        self.assertEqual(resposta.context["dia_selecionado"], self.dia2)
+        self.assertEqual(resposta.context["concluidas"], 1)
+        dia_cal = self.dia_do_contexto(resposta, self.dia2)
+        self.assertEqual(dia_cal.concluidas, 1)
+        self.assertEqual(dia_cal.nivel, MAIORIA)
+        self.assertContains(resposta, "nivel-2")
+
+    def test_htmx_desmarcar_em_dia_anterior_atualiza_cor_para_nenhuma(self):
+        agua = self.criar_tarefa("Tomar água", self.dia1)
+        self.concluir(agua, self.dia2)
+
+        resposta = self.client.post(
+            reverse("financas:desfazer_conclusao_tarefa", args=[agua.pk]),
+            {"dia": f"{self.dia2:%Y-%m-%d}"},
+            **self.HTMX_PAINEL,
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.context["concluidas"], 0)
+        dia_cal = self.dia_do_contexto(resposta, self.dia2)
+        self.assertEqual(dia_cal.concluidas, 0)
+        self.assertEqual(dia_cal.nivel, NENHUMA)
+        self.assertContains(resposta, "nivel-0")
+
+    def test_htmx_trocar_data_devolve_apenas_o_painel(self):
+        self.criar_tarefa("Tomar água", self.dia1)
+        resposta = self.client.get(
+            self.url_rotina(dia=self.dia2),
+            **self.HTMX_PAINEL,
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertNotContains(resposta, "<!DOCTYPE html>")
+        self.assertContains(resposta, 'id="painel-rotina"')
+        self.assertEqual(resposta.context["dia_selecionado"], self.dia2)
+
+    def test_hx_boost_devolve_pagina_completa(self):
+        resposta = self.client.get(
+            self.url_rotina(),
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_BOOSTED="true",
+        )
+        self.assertEqual(resposta.status_code, 200)
+        self.assertContains(resposta, "<!DOCTYPE html>")
+
+    def test_htmx_recusa_dia_futuro_ou_invalido_com_400(self):
+        tarefa = self.criar_tarefa("Tomar água", self.dia1)
+        amanha = self.hoje + timedelta(days=1)
+        for valor in (f"{amanha:%Y-%m-%d}", "invalida"):
+            with self.subTest(valor=valor):
+                resposta = self.client.post(
+                    reverse("financas:concluir_tarefa", args=[tarefa.pk]),
+                    {"dia": valor},
+                    **self.HTMX_PAINEL,
+                )
+                self.assertEqual(resposta.status_code, 400)
+        self.assertEqual(ConclusaoTarefa.objects.filter(tarefa=tarefa).count(), 0)

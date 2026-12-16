@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
-{% block titulo %}Editar gasto fixo{% endblock %}
+{% block titulo %}{% if eh_variavel %}Editar gasto variável{% else %}Editar gasto fixo{% endif %}{% endblock %}
 
 {% block conteudo %}
-<h1 class="titulo-pagina">Editar gasto fixo</h1>
+<h1 class="titulo-pagina">{% if eh_variavel %}Editar gasto variável{% else %}Editar gasto fixo{% endif %}</h1>
 
 <form method="post" class="formulario-rapido">
   {% csrf_token %}
@@ -31,7 +31,7 @@
 
 <div class="movimento-acoes">
   {% if gasto.ativo %}
-  <form method="post" action="{% url 'financas:desativar_gasto_fixo' gasto.pk %}" onsubmit="return confirm('Desativar {{ gasto.descricao|escapejs }}? O gasto fixo aberto deste mês será removido.');">
+  <form method="post" action="{% url 'financas:desativar_gasto_fixo' gasto.pk %}" onsubmit="return confirm('Desativar {{ gasto.descricao|escapejs }}? O {% if eh_variavel %}gasto variável{% else %}gasto fixo{% endif %} aberto deste mês será removido.');">
     {% csrf_token %}
     <button type="submit" class="acao">Desativar</button>
   </form>

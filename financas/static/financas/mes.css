@@ -159,3 +159,31 @@
 .total-plano strong.alerta {
   color: var(--negativo);
 }
+
+/* Campo inline de valor pago ao marcar gasto variável (2026-12-15). */
+.variavel-valor-form {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.variavel-valor-form[hidden] {
+  display: none;
+}
+
+.campo-valor-inline {
+  width: 8.5rem;
+  min-height: 44px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.botao-inline {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.5rem 0.875rem;
+}

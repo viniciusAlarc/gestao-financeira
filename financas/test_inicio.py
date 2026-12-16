@@ -14,7 +14,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Categoria, Conta, Destinacao, Movimento, Previsto, TipoValor
+from .models import Categoria, Conta, GastoFixo, Movimento, NaturezaGasto, Previsto, TipoValor
 
 
 class BaseInicio(TestCase):
@@ -102,13 +102,19 @@ class ContaDoLivreTests(BaseInicio):
             categoria=receita,
         )
         self.criar_previsto("Aluguel", "1000.00", 5)
-        Destinacao.objects.create(
-            categoria=self.categoria, valor=Decimal("500.00")
+        GastoFixo.objects.create(
+            descricao="Gasolina",
+            natureza=NaturezaGasto.VARIAVEL,
+            valor=Decimal("500.00"),
+            categoria=self.categoria,
+            conta=self.conta,
         )
 
         resposta = self.abrir()
 
         self.assertEqual(resposta.context["livre"], Decimal("3500.00"))
+        self.assertEqual(resposta.context["previsto_aberto"], Decimal("1500.00"))
+        self.assertEqual(resposta.context["qtd_aberta"], 2)
         corpo = resposta.content.decode()
         self.assertIn("Livre no mês", corpo)
         self.assertIn("R$ 3.500,00", corpo)
@@ -198,11 +204,16 @@ class EstadoVazioTests(BaseInicio):
         self.assertNotIn("Primeiros passos", resposta.content.decode())
 
     def test_bloco_separado_de_gasto_variavel_nao_existe(self):
-        Destinacao.objects.create(
-            categoria=self.categoria, valor=Decimal("500.00")
+        GastoFixo.objects.create(
+            descricao="Gasolina",
+            natureza=NaturezaGasto.VARIAVEL,
+            valor=Decimal("500.00"),
+            categoria=self.categoria,
+            conta=self.conta,
         )
 
         corpo = self.abrir().content.decode()
 
         self.assertNotIn('aria-label="Gasto variável"', corpo)
         self.assertIn("gastos variáveis", corpo)
+        self.assertIn("Sem data · Variável", corpo)

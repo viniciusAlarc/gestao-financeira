@@ -17,6 +17,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.management import call_command
 from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -36,10 +37,12 @@ from .forms import (
     DestinacaoForm,
     EntradaFixaForm,
     GastoFixoForm,
+    GastoVariavelForm,
     MovimentoCategorizacaoForm,
     MovimentoRapidoForm,
     PrevistoForm,
     TarefaForm,
+    ValorPagoForm,
 )
 from .gastos_fixos import (
     atualizar_previsto_da_entrada,
@@ -60,12 +63,13 @@ from .models import (
     EntradaFixa,
     GastoFixo,
     Movimento,
+    NaturezaGasto,
     PlanoDestinacao,
     Previsto,
     Tarefa,
     TipoValor,
 )
-from .rotina import calendario_do_mes, detalhe_do_dia, perfis_reais
+from .rotina import calendario_do_mes, perfis_reais
 from .templatetags.financas_extra import dinheiro
 
 ZERO = Decimal("0.00")
@@ -179,9 +183,8 @@ def inicio(request):
     mes_seguinte = _mes_seguinte(mes)
 
     # Antes de somar, garante que o mês corrente tem o previsto de cada cadastro
-    # fixo e o plano de cada destinação ativa. Idempotente; só cria o que falta.
+    # ativo (fixo, variável e entrada). Idempotente; só cria o que falta.
     garantir_previstos_do_mes()
-    garantir_planos_do_mes()
 
     # Saldo do Início: só contas ativas (decisão do dono em 2026-11-29). A conta
     # desativada continua no histórico, mas não soma no saldo.
@@ -218,9 +221,9 @@ def inicio(request):
             else ZERO
         )
 
-    # Decisão do dono de 2026-11-22: o "previsto em aberto" é o do mês corrente
-    # (só despesas). "Planejado do mês" (2026-11-26): entradas − compromissos −
-    # destinações. Tudo sai de um único aggregate na tabela Previsto.
+    # Decisão do dono de 2026-12-15: fixos e variáveis vivem na tabela Previsto.
+    # "Falta pagar" soma fixos + variáveis em aberto; "Livre no mês" subtrai
+    # fixos e variáveis (usando o valor real pago quando o variável já foi pago).
     totais_previstos = _previstos_do_mes(mes).aggregate(
         previsto_aberto=Sum(
             "valor",
@@ -231,50 +234,45 @@ def inicio(request):
             filter=Q(tipo=TipoValor.DESPESA, status=Previsto.Status.ABERTO),
         ),
         entradas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
-        compromissos=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
+        compromissos=Sum(
+            "valor",
+            filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.FIXO),
+        ),
+        variaveis=Sum(
+            Coalesce("valor_pago", "valor"),
+            filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.VARIAVEL),
+        ),
     )
     previsto_aberto = totais_previstos["previsto_aberto"] or ZERO
     qtd_aberta = totais_previstos["qtd_aberta"] or 0
     entradas_planejadas = totais_previstos["entradas"] or ZERO
     compromissos_planejados = totais_previstos["compromissos"] or ZERO
+    destinacoes_planejadas = totais_previstos["variaveis"] or ZERO
 
     proximas_contas = (
         list(
             _previstos_do_mes(mes, tipo=TipoValor.DESPESA)
             .filter(status=Previsto.Status.ABERTO)
             .select_related("categoria")
-            .order_by("vencimento", "id")[:5]
+            .order_by(F("vencimento").asc(nulls_last=True), "id")[:5]
         )
         if qtd_aberta
         else []
     )
 
-    planos_do_mes = list(
-        PlanoDestinacao.objects.filter(competencia=mes, ativo=True).values_list(
-            "destinacao__categoria_id", "valor"
-        )
-    )
-    destinacoes_planejadas = sum((valor for _, valor in planos_do_mes), ZERO)
-    gastos_destinacao = gastos_por_categoria(mes) if planos_do_mes else {}
-    destinacoes_gasto = sum(
-        (gastos_destinacao.get(categoria_id, ZERO) for categoria_id, _ in planos_do_mes),
-        ZERO,
-    )
-    destinacoes_resta = destinacoes_planejadas - destinacoes_gasto
     livre = entradas_planejadas - compromissos_planejados - destinacoes_planejadas
 
     # Estado vazio (2026-11-28): o cartão de primeiros passos só aparece quando
-    # não há lançamento, conta do mês nem plano por categoria.
+    # não há lançamento nem conta prevista.
     tem_dados = bool(
         gasto_mes
         or entradas_planejadas
         or compromissos_planejados
-        or planos_do_mes
+        or destinacoes_planejadas
         or totais["receitas"]
         or totais["despesas"]
         or Movimento.objects.filter(cancelado=False).exists()
         or Previsto.objects.exists()
-        or PlanoDestinacao.objects.exists()
     )
 
     return render(
@@ -285,8 +283,6 @@ def inicio(request):
             "entradas_planejadas": entradas_planejadas,
             "compromissos_planejados": compromissos_planejados,
             "destinacoes_planejadas": destinacoes_planejadas,
-            "destinacoes_gasto": destinacoes_gasto,
-            "destinacoes_resta": destinacoes_resta,
             "livre": livre,
             "gasto_mes": gasto_mes,
             "previsto_aberto": previsto_aberto,
@@ -531,7 +527,6 @@ def previstos(request):
     a soma dos lançamentos da categoria no mês, sem os pagamentos de compromisso.
     """
     garantir_previstos_do_mes()
-    garantir_planos_do_mes()
     mes = _mes_da_querystring(request)
     hoje = timezone.localdate()
     conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
@@ -543,34 +538,31 @@ def previstos(request):
     ).exists()
     pode_criar = conta_padrao is not None and tem_categoria_despesa_ativa
     pode_criar_entrada = conta_padrao is not None and tem_categoria_receita_ativa
-    # A destinação não precisa de conta: ela não gera movimento nem vencimento.
-    pode_criar_destinacao = tem_categoria_despesa_ativa
 
     form_fixo = GastoFixoForm(prefix="fixo") if pode_criar else None
+    form_variavel = GastoVariavelForm(prefix="variavel") if pode_criar else None
     form = PrevistoForm() if pode_criar else None
     form_entrada = EntradaFixaForm(prefix="entrada") if pode_criar_entrada else None
-    form_destinacao = (
-        DestinacaoForm(prefix="destinacao") if pode_criar_destinacao else None
-    )
     # O "+ Adicionar" da tela escolhe um formulário por `?novo=...` (F3, 2026-11-28).
     form_aberto = request.GET.get("novo", "").strip()
 
     if request.method == "POST":
-        enviou_fixo = "fixo-dia_vencimento" in request.POST
+        enviou_fixo = "fixo-dia_vencimento" in request.POST or "fixo-descricao" in request.POST
+        enviou_variavel = "variavel-descricao" in request.POST
         enviou_entrada = "entrada-dia_recebimento" in request.POST
-        enviou_destinacao = "destinacao-valor" in request.POST
         if enviou_fixo:
             form_aberto = "fixo"
+        elif enviou_variavel:
+            form_aberto = "variavel"
         elif enviou_entrada:
             form_aberto = "entrada"
-        elif enviou_destinacao:
-            form_aberto = "variavel"
         else:
             form_aberto = "avulso"
         if enviou_fixo and pode_criar:
             form_fixo = GastoFixoForm(request.POST, prefix="fixo")
             if form_fixo.is_valid():
                 gasto = form_fixo.save(commit=False)
+                gasto.natureza = NaturezaGasto.FIXO
                 gasto.conta = conta_padrao
                 gasto.save()
                 garantir_previstos_do_mes()
@@ -578,6 +570,25 @@ def previstos(request):
                     request,
                     f"Gasto fixo: {gasto.descricao} · "
                     f"todo dia {gasto.dia_vencimento}",
+                )
+                return redirect("financas:previstos")
+        elif enviou_variavel and pode_criar:
+            form_variavel = GastoVariavelForm(request.POST, prefix="variavel")
+            if form_variavel.is_valid():
+                gasto = form_variavel.save(commit=False)
+                gasto.natureza = NaturezaGasto.VARIAVEL
+                gasto.conta = conta_padrao
+                gasto.save()
+                garantir_previstos_do_mes()
+                detalhe_dia = (
+                    f" · todo dia {gasto.dia_vencimento}"
+                    if gasto.dia_vencimento
+                    else ""
+                )
+                messages.success(
+                    request,
+                    f"Gasto variável: {gasto.descricao} · "
+                    f"{dinheiro(gasto.valor)} estimado{detalhe_dia}",
                 )
                 return redirect("financas:previstos")
         elif enviou_entrada and pode_criar_entrada:
@@ -593,25 +604,12 @@ def previstos(request):
                     f"todo dia {entrada.dia_recebimento}",
                 )
                 return redirect("financas:previstos")
-        elif enviou_destinacao:
-            if pode_criar_destinacao:
-                form_destinacao = DestinacaoForm(
-                    request.POST, prefix="destinacao"
-                )
-                if form_destinacao.is_valid():
-                    destinacao = form_destinacao.save()
-                    garantir_planos_do_mes()
-                    messages.success(
-                        request,
-                        f"Gasto variável: {destinacao.categoria.nome} · "
-                        f"{dinheiro(destinacao.valor)} por mês",
-                    )
-                    return redirect("financas:previstos")
         elif pode_criar:
             form = PrevistoForm(request.POST)
             if form.is_valid():
                 previsto = form.save(commit=False)
                 previsto.tipo = TipoValor.DESPESA
+                previsto.natureza = NaturezaGasto.FIXO
                 previsto.conta = conta_padrao
                 previsto.status = Previsto.Status.ABERTO
                 previsto.save()
@@ -621,25 +619,19 @@ def previstos(request):
                 )
                 return redirect("financas:previstos")
 
-    # Quanto os fixos custam por mês (2026-11-08): só os ativos, porque são os
-    # que geram previsto; o inativo fica na lista como histórico do cadastro.
+    # Quanto os fixos/variáveis ativos custam por mês (2026-11-08 / 2026-12-15).
     total_fixos = (
         GastoFixo.objects.filter(ativo=True).aggregate(total=Sum("valor"))["total"]
         or ZERO
     )
-    # Lista única do mês: o aberto e o "Pago" (status `ignorado`) juntos, em
-    # ordem de vencimento (decisão do dono de 2026-11-22). Desde a t3, despesa
-    # (gasto fixo) e receita (entrada fixa) aparecem na mesma lista. O pagamento
-    # manual antigo (`status=pago`, com Movimento) não entra: está em Lançamentos.
+    # Lista única do mês: o aberto e o "Pago" (status `ignorado`) juntos, com
+    # itens com vencimento primeiro e sem data ao final.
     previstos_do_mes = (
         _previstos_do_mes(mes)
         .filter(status__in=[Previsto.Status.ABERTO, Previsto.Status.IGNORADO])
         .select_related("categoria", "conta", "fixo", "entrada_fixa")
-        .order_by("vencimento", "id")
+        .order_by(F("vencimento").asc(nulls_last=True), "id")
     )
-    # Total do mês (direção A, 2026-11-25): só despesas, para o "falta pagar"
-    # não somar a receita. O "pago" aqui é o status `ignorado` da tela. A lista
-    # avaliada também alimenta o template, sem uma segunda consulta.
     lista_previstos = list(previstos_do_mes)
     abertas = [
         previsto
@@ -655,8 +647,6 @@ def previstos(request):
         if previsto.tipo == TipoValor.DESPESA
         and previsto.status == Previsto.Status.IGNORADO
     )
-    # A tela separa as despesas (gasto fixo) das entradas. O check da entrada
-    # chama o mesmo `ignorar`, mas a tela e a mensagem dizem "Recebido".
     previstos_despesa = [
         previsto
         for previsto in lista_previstos
@@ -667,20 +657,31 @@ def previstos(request):
         for previsto in lista_previstos
         if previsto.tipo == TipoValor.RECEITA
     ]
-    # Totais do mês usados no cabeçalho e no rodapé "Livre no mês" (F3). São os
-    # mesmos números da home: entradas − gastos fixos − gastos variáveis.
+    # Totais do mês usados no cabeçalho e no rodapé "Livre no mês" (F3 / 2026-12-15).
     totais_planejados = _previstos_do_mes(mes).aggregate(
         entradas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
-        compromissos=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
+        compromissos=Sum(
+            "valor",
+            filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.FIXO),
+        ),
+        variaveis=Sum(
+            Coalesce("valor_pago", "valor"),
+            filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.VARIAVEL),
+        ),
     )
     entradas_planejadas_mes = totais_planejados["entradas"] or ZERO
     compromissos_planejados_mes = totais_planejados["compromissos"] or ZERO
-    # Agrupamento por urgência (F3): o que está atrasado vem primeiro, depois o
-    # que vence nesta semana, o resto e, por fim, o que já foi pago.
+    variaveis_planejados_mes = totais_planejados["variaveis"] or ZERO
+    total_previstos_despesa_mes = (
+        compromissos_planejados_mes + variaveis_planejados_mes
+    )
+    # Agrupamento por urgência (F3 / 2026-12-15): atrasadas, esta semana,
+    # mais tarde, sem data (variáveis sem dia fixo) e pagas.
     grupos_despesa = [
         {"chave": "atrasadas", "titulo": "Atrasadas", "itens": []},
         {"chave": "semana", "titulo": "Esta semana", "itens": []},
         {"chave": "mais_tarde", "titulo": "Mais tarde", "itens": []},
+        {"chave": "sem_data", "titulo": "Sem data", "itens": []},
         {"chave": "pagas", "titulo": "Pagas", "itens": []},
     ]
     mapa_grupos = {grupo["chave"]: grupo for grupo in grupos_despesa}
@@ -688,6 +689,8 @@ def previstos(request):
     for previsto in previstos_despesa:
         if previsto.status == Previsto.Status.IGNORADO:
             chave = "pagas"
+        elif previsto.vencimento is None:
+            chave = "sem_data"
         elif previsto.vencimento < hoje:
             chave = "atrasadas"
         elif previsto.vencimento <= limite_semana:
@@ -702,43 +705,10 @@ def previstos(request):
     ]
     total_a_receber = sum((previsto.valor for previsto in entradas_abertas), ZERO)
     qtd_a_receber = len(entradas_abertas)
-
-    # Destinações do mês (decisão de 2026-11-26). O plano inativo fica na
-    # lista para poder voltar, mas não entra no total; o gasto é a soma dos
-    # movimentos da categoria no mês, sem os pagamentos de compromisso.
-    planos = list(
-        PlanoDestinacao.objects.filter(competencia=mes)
-        .select_related("destinacao__categoria")
-        .order_by("destinacao__categoria__nome")
-    )
-    gastos_destinacao = gastos_por_categoria(mes)
-    destinacoes_do_mes = []
-    total_destinacoes = ZERO
-    total_gasto_destinacoes = ZERO
-    for plano in planos:
-        gasto = gastos_destinacao.get(plano.destinacao.categoria_id, ZERO)
-        if plano.ativo:
-            total_destinacoes += plano.valor
-            total_gasto_destinacoes += gasto
-        percentual = (
-            min(int((gasto / plano.valor) * 100), 100)
-            if plano.valor > 0
-            else 0
-        )
-        destinacoes_do_mes.append(
-            {
-                "plano": plano,
-                "destinacao": plano.destinacao,
-                "gasto": gasto,
-                "resta": plano.valor - gasto,
-                "percentual": percentual,
-            }
-        )
-    total_resta_destinacoes = total_destinacoes - total_gasto_destinacoes
     livre = (
         entradas_planejadas_mes
         - compromissos_planejados_mes
-        - total_destinacoes
+        - variaveis_planejados_mes
     )
 
     return render(
@@ -747,8 +717,8 @@ def previstos(request):
         {
             "form": form,
             "form_fixo": form_fixo,
+            "form_variavel": form_variavel,
             "form_entrada": form_entrada,
-            "form_destinacao": form_destinacao,
             "form_aberto": form_aberto,
             "total_fixos": total_fixos,
             "previstos": previstos_do_mes,
@@ -760,13 +730,12 @@ def previstos(request):
             "grupos_despesa": grupos_despesa,
             "entradas_planejadas_mes": entradas_planejadas_mes,
             "compromissos_planejados_mes": compromissos_planejados_mes,
+            "variaveis_planejados_mes": variaveis_planejados_mes,
+            "total_previstos_despesa_mes": total_previstos_despesa_mes,
+            "total_destinacoes": variaveis_planejados_mes,
             "livre": livre,
             "total_a_receber": total_a_receber,
             "qtd_a_receber": qtd_a_receber,
-            "destinacoes": destinacoes_do_mes,
-            "total_destinacoes": total_destinacoes,
-            "total_gasto_destinacoes": total_gasto_destinacoes,
-            "total_resta_destinacoes": total_resta_destinacoes,
             "hoje": hoje,
             "conta_padrao": conta_padrao,
             "tem_categoria_despesa_ativa": tem_categoria_despesa_ativa,
@@ -780,15 +749,18 @@ def previstos(request):
 
 @login_required
 def cadastros(request):
-    """Gastos fixos e entradas que se repetem, fora do mês (F3, 2026-11-28).
+    """Gastos fixos, gastos variáveis e entradas que se repetem, fora do mês.
 
     A tela Mês mostra o mês; esta mostra os cadastros que geram as contas de
     cada mês. Editar vale do mês atual para frente; desativar para de gerar os
     meses seguintes e não apaga o histórico.
     """
-    gastos_fixos = GastoFixo.objects.select_related(
-        "categoria", "conta"
-    ).order_by("descricao")
+    gastos_fixos = GastoFixo.objects.filter(
+        natureza=NaturezaGasto.FIXO
+    ).select_related("categoria", "conta").order_by("descricao")
+    gastos_variaveis = GastoFixo.objects.filter(
+        natureza=NaturezaGasto.VARIAVEL
+    ).select_related("categoria", "conta").order_by("descricao")
     entradas_fixas = EntradaFixa.objects.select_related(
         "categoria", "conta"
     ).order_by("descricao")
@@ -797,6 +769,7 @@ def cadastros(request):
         "cadastros.html",
         {
             "gastos_fixos": gastos_fixos,
+            "gastos_variaveis": gastos_variaveis,
             "entradas_fixas": entradas_fixas,
         },
     )
@@ -804,26 +777,27 @@ def cadastros(request):
 
 @login_required
 def editar_gasto_fixo(request, pk):
-    """Edita o cadastro do gasto fixo (decisão de 2026-11-08).
+    """Edita o cadastro do gasto fixo ou variável (decisões de 2026-11-08 e 2026-12-15).
 
     O previsto do mês corrente, se ainda aberto, acompanha descrição, valor,
     dia, categoria e conta. Mês pago ou ignorado não muda. Desativar para de
     gerar os meses seguintes; reativar volta a gerar a partir do mês corrente.
     """
     gasto = get_object_or_404(GastoFixo, pk=pk)
-    form = GastoFixoForm(request.POST or None, instance=gasto, prefix="fixo")
+    eh_variavel = gasto.natureza == NaturezaGasto.VARIAVEL
+    form_cls = GastoVariavelForm if eh_variavel else GastoFixoForm
+    form = form_cls(request.POST or None, instance=gasto, prefix="fixo")
     if request.method == "POST" and form.is_valid():
         gasto = form.save()
         atualizar_previsto_do_mes(gasto)
-        messages.success(
-            request, f"Gasto fixo atualizado: {gasto.descricao}"
-        )
+        rotulo = "Gasto variável" if eh_variavel else "Gasto fixo"
+        messages.success(request, f"{rotulo} atualizado: {gasto.descricao}")
         return redirect("financas:previstos")
 
     return render(
         request,
         "editar_gasto_fixo.html",
-        {"form": form, "gasto": gasto},
+        {"form": form, "gasto": gasto, "eh_variavel": eh_variavel},
     )
 
 
@@ -831,15 +805,12 @@ def editar_gasto_fixo(request, pk):
 @require_POST
 @transaction.atomic
 def desativar_gasto_fixo(request, pk):
-    """Desativa o gasto fixo e apaga o previsto aberto do mês corrente.
-
-    Decisão de 2026-11-26: desativar não apaga histórico. O previsto aberto do
-    mês não tem movimento, então pode sair de vez: ele não entra no aberto, no
-    planejado nem na lista. Os meses anteriores e o cadastro (PROTECT) ficam.
-    """
+    """Desativa o gasto fixo ou variável e apaga o previsto aberto do mês corrente."""
     gasto = get_object_or_404(GastoFixo.objects.select_for_update(), pk=pk)
+    eh_variavel = gasto.natureza == NaturezaGasto.VARIAVEL
+    rotulo = "Gasto variável" if eh_variavel else "Gasto fixo"
     if not gasto.ativo:
-        messages.info(request, "Este gasto fixo já está inativo.")
+        messages.info(request, f"Este {rotulo.lower()} já está inativo.")
         return redirect("financas:previstos")
 
     gasto.ativo = False
@@ -850,9 +821,9 @@ def desativar_gasto_fixo(request, pk):
         status=Previsto.Status.ABERTO,
     ).delete()
 
-    texto = f"Gasto fixo desativado: {gasto.descricao}."
+    texto = f"{rotulo} desativado: {gasto.descricao}."
     if removidos:
-        texto += " O gasto fixo aberto deste mês foi removido."
+        texto += f" O {rotulo.lower()} aberto deste mês foi removido."
     messages.success(request, texto)
     if request.POST.get("voltar") == "cadastros":
         return redirect("financas:cadastros")
@@ -1124,22 +1095,35 @@ def pagar_previsto(request, pk):
 @require_POST
 @transaction.atomic
 def ignorar_previsto(request, pk):
-    """Marca o previsto do mês como "Pago" sem criar movimento (2026-11-08).
+    """Marca o previsto do mês como "Pago" sem criar movimento (2026-11-08 / 2026-12-15).
 
-    Decisão do dono de 2026-11-22: o check da tela chama esse estado de "Pago",
-    mas no banco ele continua `ignorado` (sem migration). O app não faz
-    transação, então o gasto real entra pela importação; marcar não cria
-    `Movimento`. Par simétrico de `reabrir_previsto` (G10) e idempotente.
-    Na receita o mesmo check significa "Recebido".
+    Para gasto fixo e entrada, marca direto. Para gasto variável, exige o campo
+    `valor_pago` (valor real pago no mês) e grava junto com `status=ignorado`.
+    Par simétrico de `reabrir_previsto` (G10) e idempotente.
     """
     previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
     if previsto.status == Previsto.Status.IGNORADO:
         if previsto.tipo == TipoValor.RECEITA:
             messages.info(request, "Esta entrada já está recebida.")
         else:
-            messages.info(request, "Este gasto fixo já está pago.")
+            messages.info(request, "Este gasto previsto já está pago.")
     elif previsto.status != Previsto.Status.ABERTO:
         messages.error(request, "Só um item em aberto pode ser resolvido.")
+    elif previsto.tipo == TipoValor.DESPESA and previsto.eh_variavel:
+        form_valor = ValorPagoForm(request.POST)
+        if not form_valor.is_valid():
+            messages.error(
+                request,
+                f"Informe um valor válido para marcar {previsto.descricao} como pago.",
+            )
+        else:
+            previsto.valor_pago = form_valor.cleaned_data["valor_pago"]
+            previsto.status = Previsto.Status.IGNORADO
+            previsto.save(update_fields=["status", "valor_pago"])
+            messages.success(
+                request,
+                f"Pago: {previsto.descricao} · {dinheiro(previsto.valor_pago)}",
+            )
     else:
         previsto.status = Previsto.Status.IGNORADO
         previsto.save(update_fields=["status"])
@@ -1160,7 +1144,7 @@ def ignorar_previsto(request, pk):
 @require_POST
 @transaction.atomic
 def reabrir_previsto(request, pk):
-    """Desfaz a resolução de um previsto, devolvendo-o para aberto."""
+    """Desfaz a resolução de um previsto, devolvendo-o para aberto (limpa `valor_pago`)."""
     previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
     if previsto.status == Previsto.Status.ABERTO:
         messages.info(request, "Este item já está em aberto.")
@@ -1172,7 +1156,8 @@ def reabrir_previsto(request, pk):
         )
     else:
         previsto.status = Previsto.Status.ABERTO
-        previsto.save(update_fields=["status"])
+        previsto.valor_pago = None
+        previsto.save(update_fields=["status", "valor_pago"])
         messages.success(
             request,
             f"De volta aos abertos: {previsto.descricao} · {dinheiro(previsto.valor)}",
@@ -1262,20 +1247,16 @@ def _tarefa_gerenciavel(pk, travar=False):
     return get_object_or_404(consulta, pk=pk, dono__in=perfis_reais())
 
 
-@login_required
-def rotina(request):
-    """Tarefas de hoje do perfil escolhido, com escrita em qualquer perfil real.
+def _eh_htmx_painel_rotina(request):
+    """Requisição HTMX direcionada ao painel da rotina (não navegação hx-boost)."""
+    return (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") == "painel-rotina"
+    )
 
-    `?perfil=<id>` abre a rotina da outra pessoa; desde 2026-11-29 os dois
-    perfis reais criam, editam, excluem e marcam tarefa na rotina um do
-    outro, então não existe mais o modo somente leitura. Usuário técnico da
-    importação (Efí, Pluggy e o antigo Inter) não é perfil: não aparece no
-    seletor e a rotina dele responde 404 (G9).
-    O histórico (2026-11-27) usa `?mes=AAAA-MM` para o calendário e
-    `?dia=AAAA-MM-DD` para o detalhe do dia; o dia manda no mês exibido e o
-    perfil visto é preservado nos links. Desde 2026-11-29 a lista de hoje e o
-    calendário respeitam os dias da semana marcados em cada tarefa.
-    """
+
+def _contexto_rotina(request, dono, dia_pedido=None, mes_atual=None, form=None):
+    """Monta o contexto completo da tela/painel de rotina para a data escolhida."""
     hoje = timezone.localdate()
     perfis_visiveis = perfis_reais()
     perfis = [
@@ -1284,6 +1265,117 @@ def rotina(request):
         if pessoa.pk != request.user.pk
     ]
 
+    if dia_pedido and dia_pedido > hoje:
+        dia_pedido = None
+    dia_selecionado = dia_pedido or hoje
+    eh_hoje = dia_selecionado == hoje
+    eh_ontem = dia_selecionado == (hoje - timedelta(days=1))
+
+    if mes_atual is None:
+        mes_atual = (
+            dia_pedido.replace(day=1)
+            if dia_pedido
+            else _mes_da_querystring(request)
+        )
+
+    todas = list(
+        Tarefa.objects.filter(dono=dono)
+        .annotate(
+            concluida_no_dia=Exists(
+                ConclusaoTarefa.objects.filter(
+                    tarefa=OuterRef("pk"), data=dia_selecionado
+                )
+            )
+        )
+        .order_by(F("horario").asc(nulls_last=True), "id")
+    )
+    # Na data selecionada entram apenas as tarefas que já existiam naquele dia
+    # e valem naquele dia da semana; as demais ficam em "Outros dias" para
+    # preservar o acesso ao Editar.
+    tarefas = [
+        tarefa
+        for tarefa in todas
+        if timezone.localtime(tarefa.criada_em).date() <= dia_selecionado
+        and tarefa.acontece_em(dia_selecionado)
+    ]
+    agora = timezone.localtime().time()
+    for tarefa in tarefas:
+        tarefa.concluida_hoje = tarefa.concluida_no_dia
+        tarefa.atrasada_hoje = bool(
+            eh_hoje
+            and tarefa.horario
+            and not tarefa.concluida_no_dia
+            and agora > tarefa.horario
+        )
+    ids_no_dia = {tarefa.pk for tarefa in tarefas}
+    outras_tarefas = [tarefa for tarefa in todas if tarefa.pk not in ids_no_dia]
+    concluidas = sum(1 for tarefa in tarefas if tarefa.concluida_no_dia)
+
+    semanas = calendario_do_mes(dono, mes_atual, tarefas=todas)
+    for semana in semanas:
+        for dia in semana:
+            if dia is None:
+                continue
+            dia.selecionado = dia.data == dia_selecionado
+            if not dia.futuro and dia.total:
+                dia.link = _url_da_rotina(request.user, dono, dia=dia.data)
+
+    mes_anterior = _mes_anterior(mes_atual)
+    mes_seguinte = _mes_seguinte(mes_atual)
+    dia_anterior = dia_selecionado - timedelta(days=1)
+    dia_seguinte = dia_selecionado + timedelta(days=1)
+    if eh_hoje:
+        url_dia_seguinte = ""
+    elif dia_seguinte == hoje:
+        url_dia_seguinte = _url_da_rotina(request.user, dono)
+    else:
+        url_dia_seguinte = _url_da_rotina(request.user, dono, dia=dia_seguinte)
+
+    return {
+        "perfis": perfis,
+        "perfil_visto": dono,
+        "nome_perfil_visto": _nome_de_perfil(dono),
+        "outro_perfil": dono.pk != request.user.pk,
+        "form": form if form is not None else TarefaForm(),
+        "tarefas": tarefas,
+        "outras_tarefas": outras_tarefas,
+        "total": len(tarefas),
+        "concluidas": concluidas,
+        "tem_tarefas": bool(todas),
+        "hoje": hoje,
+        "dia_selecionado": dia_selecionado,
+        "eh_hoje": eh_hoje,
+        "eh_ontem": eh_ontem,
+        "url_dia_anterior": _url_da_rotina(request.user, dono, dia=dia_anterior),
+        "url_dia_seguinte": url_dia_seguinte,
+        "url_hoje": _url_da_rotina(request.user, dono),
+        "mes_atual": mes_atual,
+        "mes_anterior": mes_anterior,
+        "mes_seguinte": mes_seguinte,
+        "url_mes_anterior": _url_da_rotina(
+            request.user, dono, mes=mes_anterior
+        ),
+        "url_mes_seguinte": _url_da_rotina(
+            request.user, dono, mes=mes_seguinte
+        ),
+        "url_historico": _url_da_rotina(request.user, dono, mes=mes_atual),
+        "semanas": semanas,
+    }
+
+
+@login_required
+def rotina(request):
+    """Tarefas do perfil escolhido na data selecionada, com atualização via HTMX.
+
+    `?perfil=<id>` abre a rotina da outra pessoa; desde 2026-11-29 os dois
+    perfis reais criam, editam, excluem e marcam tarefa na rotina um do
+    outro, então não existe mais o modo somente leitura. Usuário técnico da
+    importação (Efí, Pluggy e o antigo Inter) não é perfil: não aparece no
+    seletor e a rotina dele responde 404 (G9).
+    `?dia=AAAA-MM-DD` seleciona qualquer data até hoje para a lista principal e
+    alinhada ao calendário; `?mes=AAAA-MM` navega o calendário do histórico.
+    """
+    perfis_visiveis = perfis_reais()
     dono = request.user
     perfil_pedido = request.GET.get("perfil", "").strip()
     if perfil_pedido and perfil_pedido != str(request.user.pk):
@@ -1319,81 +1411,12 @@ def rotina(request):
         form = TarefaForm()
 
     dia_pedido = _data_da_querystring(request)
-    if dia_pedido and dia_pedido > hoje:
-        # Dia futuro não tem o que detalhar; vale o mês pedido (se houver).
-        dia_pedido = None
-    mes_atual = (
-        dia_pedido.replace(day=1) if dia_pedido else _mes_da_querystring(request)
+    contexto = _contexto_rotina(
+        request, dono, dia_pedido=dia_pedido, form=form
     )
-
-    todas = list(
-        Tarefa.objects.filter(dono=dono)
-        .annotate(
-            concluida_hoje=Exists(
-                ConclusaoTarefa.objects.filter(tarefa=OuterRef("pk"), data=hoje)
-            )
-        )
-        .order_by(F("horario").asc(nulls_last=True), "id")
-    )
-    # Só é pendência hoje a tarefa cujo dia da semana está marcado nela; as
-    # demais ficam na seção recolhida "Outros dias", para não perder o Editar.
-    tarefas = [tarefa for tarefa in todas if tarefa.acontece_em(hoje)]
-    agora = timezone.localtime().time()
-    for tarefa in tarefas:
-        tarefa.atrasada_hoje = bool(
-            tarefa.horario
-            and not tarefa.concluida_hoje
-            and agora > tarefa.horario
-        )
-    outras_tarefas = [
-        tarefa for tarefa in todas if not tarefa.acontece_em(hoje)
-    ]
-    concluidas = sum(1 for tarefa in tarefas if tarefa.concluida_hoje)
-
-    semanas = calendario_do_mes(dono, mes_atual, tarefas=todas)
-    for semana in semanas:
-        for dia in semana:
-            if dia is None:
-                continue
-            dia.selecionado = dia.data == dia_pedido
-            if not dia.futuro and dia.total:
-                dia.link = _url_da_rotina(request.user, dono, dia=dia.data)
-
-    mes_anterior = _mes_anterior(mes_atual)
-    mes_seguinte = _mes_seguinte(mes_atual)
-    detalhe = (
-        detalhe_do_dia(dono, dia_pedido, tarefas=todas) if dia_pedido else None
-    )
-
-    return render(
-        request,
-        "rotina.html",
-        {
-            "perfis": perfis,
-            "perfil_visto": dono,
-            "nome_perfil_visto": _nome_de_perfil(dono),
-            "outro_perfil": dono.pk != request.user.pk,
-            "form": form,
-            "tarefas": tarefas,
-            "outras_tarefas": outras_tarefas,
-            "total": len(tarefas),
-            "concluidas": concluidas,
-            "tem_tarefas": bool(todas),
-            "hoje": hoje,
-            "mes_atual": mes_atual,
-            "mes_anterior": mes_anterior,
-            "mes_seguinte": mes_seguinte,
-            "url_mes_anterior": _url_da_rotina(
-                request.user, dono, mes=mes_anterior
-            ),
-            "url_mes_seguinte": _url_da_rotina(
-                request.user, dono, mes=mes_seguinte
-            ),
-            "url_historico": _url_da_rotina(request.user, dono, mes=mes_atual),
-            "semanas": semanas,
-            "detalhe": detalhe,
-        },
-    )
+    if _eh_htmx_painel_rotina(request):
+        return render(request, "_painel_rotina.html", contexto)
+    return render(request, "rotina.html", contexto)
 
 
 def _data_do_post_rotina(request):
@@ -1420,13 +1443,29 @@ def concluir_tarefa(request, pk):
     hoje = timezone.localdate()
     data, veio_dia = _data_do_post_rotina(request)
     if data is None:
+        if _eh_htmx_painel_rotina(request):
+            return JsonResponse({"erro": "Data inválida."}, status=400)
         messages.error(request, "Data inválida.")
         return redirect(_url_da_rotina(request.user, tarefa.dono))
     if data > hoje:
+        if _eh_htmx_painel_rotina(request):
+            return JsonResponse(
+                {"erro": "Não é possível marcar uma tarefa em um dia futuro."},
+                status=400,
+            )
         messages.error(request, "Não é possível marcar uma tarefa em um dia futuro.")
         return redirect(_url_da_rotina(request.user, tarefa.dono))
 
     _, criada = ConclusaoTarefa.objects.get_or_create(tarefa=tarefa, data=data)
+    if _eh_htmx_painel_rotina(request):
+        contexto = _contexto_rotina(
+            request,
+            tarefa.dono,
+            dia_pedido=None if data == hoje else data,
+            mes_atual=data.replace(day=1),
+        )
+        return render(request, "_painel_rotina.html", contexto)
+
     if data == hoje:
         if criada:
             messages.success(request, f"Concluída: {tarefa.titulo}")
@@ -1441,10 +1480,8 @@ def concluir_tarefa(request, pk):
             messages.info(
                 request, f"Esta tarefa já estava concluída em {data:%d/%m}."
             )
-    if veio_dia:
-        return redirect(
-            f"{_url_da_rotina(request.user, tarefa.dono, dia=data)}#detalhe-dia"
-        )
+    if veio_dia and data != hoje:
+        return redirect(_url_da_rotina(request.user, tarefa.dono, dia=data))
     return redirect(_url_da_rotina(request.user, tarefa.dono))
 
 
@@ -1457,15 +1494,30 @@ def desfazer_conclusao_tarefa(request, pk):
     hoje = timezone.localdate()
     data, veio_dia = _data_do_post_rotina(request)
     if data is None:
+        if _eh_htmx_painel_rotina(request):
+            return JsonResponse({"erro": "Data inválida."}, status=400)
         messages.error(request, "Data inválida.")
         return redirect(_url_da_rotina(request.user, tarefa.dono))
     if data > hoje:
+        if _eh_htmx_painel_rotina(request):
+            return JsonResponse(
+                {"erro": "Não é possível alterar um dia futuro."}, status=400
+            )
         messages.error(request, "Não é possível alterar um dia futuro.")
         return redirect(_url_da_rotina(request.user, tarefa.dono))
 
     apagadas, _ = ConclusaoTarefa.objects.filter(
         tarefa=tarefa, data=data
     ).delete()
+    if _eh_htmx_painel_rotina(request):
+        contexto = _contexto_rotina(
+            request,
+            tarefa.dono,
+            dia_pedido=None if data == hoje else data,
+            mes_atual=data.replace(day=1),
+        )
+        return render(request, "_painel_rotina.html", contexto)
+
     if data == hoje:
         if apagadas:
             messages.success(request, f"Reaberta: {tarefa.titulo}")
@@ -1480,10 +1532,8 @@ def desfazer_conclusao_tarefa(request, pk):
             messages.info(
                 request, f"Esta tarefa já estava em aberto em {data:%d/%m}."
             )
-    if veio_dia:
-        return redirect(
-            f"{_url_da_rotina(request.user, tarefa.dono, dia=data)}#detalhe-dia"
-        )
+    if veio_dia and data != hoje:
+        return redirect(_url_da_rotina(request.user, tarefa.dono, dia=data))
     return redirect(_url_da_rotina(request.user, tarefa.dono))
 
 

@@ -13,12 +13,12 @@ import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from .destinacoes import garantir_planos_do_mes, gastos_por_categoria
 from .gastos_fixos import garantir_previstos_do_mes
-from .models import Conta, Movimento, PlanoDestinacao, Previsto, TipoValor
+from .models import Conta, Movimento, NaturezaGasto, Previsto, TipoValor
 
 ZERO = Decimal("0.00")
 SECOES_VALIDAS = frozenset({"pending", "categories"})
@@ -68,7 +68,9 @@ def _previstos_do_mes(mes: date):
     )
 
 
-def _status_pendente(vencimento: date, hoje: date) -> str:
+def _status_pendente(vencimento: date | None, hoje: date) -> str:
+    if vencimento is None:
+        return "pending"
     if vencimento < hoje:
         return "overdue"
     if vencimento == hoje:
@@ -94,10 +96,9 @@ def montar_resumo_financeiro(
     mes_seguinte = _mes_seguinte(mes_ref)
     ultimo_dia = mes_seguinte - timedelta(days=1)
 
-    # Só garante previstos/planos para o mês corrente ou futuro (não cria retroativo).
+    # Só garante previstos para o mês corrente ou futuro (não cria retroativo).
     if mes_ref >= mes_corrente:
         garantir_previstos_do_mes(mes_ref)
-        garantir_planos_do_mes(mes_ref)
 
     payload: dict = {
         "generated_at": agora.isoformat(timespec="seconds"),
@@ -148,6 +149,9 @@ def montar_resumo_financeiro(
 
     previsto_aberto = ZERO
     qtd_aberta = 0
+    entradas_planejadas = ZERO
+    compromissos_planejados = ZERO
+    variaveis_planejados = ZERO
     if incluir_pendentes:
         totais_previstos = _previstos_do_mes(mes_ref).aggregate(
             previsto_aberto=Sum(
@@ -159,29 +163,27 @@ def montar_resumo_financeiro(
                 filter=Q(tipo=TipoValor.DESPESA, status=Previsto.Status.ABERTO),
             ),
             entradas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
-            compromissos=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
+            compromissos=Sum(
+                "valor",
+                filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.FIXO),
+            ),
+            variaveis=Sum(
+                Coalesce("valor_pago", "valor"),
+                filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.VARIAVEL),
+            ),
         )
         previsto_aberto = totais_previstos["previsto_aberto"] or ZERO
         qtd_aberta = totais_previstos["qtd_aberta"] or 0
         entradas_planejadas = totais_previstos["entradas"] or ZERO
         compromissos_planejados = totais_previstos["compromissos"] or ZERO
-
-    planos_por_categoria: dict[int, Decimal] = {}
-    if incluir_tudo or incluir_categorias:
-        planos = list(
-            PlanoDestinacao.objects.filter(competencia=mes_ref, ativo=True).values_list(
-                "destinacao__categoria_id", "valor"
-            )
-        )
-        planos_por_categoria = {cat_id: valor for cat_id, valor in planos}
+        variaveis_planejados = totais_previstos["variaveis"] or ZERO
 
     if incluir_tudo:
-        destinacoes_planejadas = sum(planos_por_categoria.values(), ZERO)
-        livre = entradas_planejadas - compromissos_planejados - destinacoes_planejadas
+        livre = entradas_planejadas - compromissos_planejados - variaveis_planejados
         payload["planned_month"] = {
             "income": _fmt_decimal(entradas_planejadas),
             "fixed_expenses": _fmt_decimal(compromissos_planejados),
-            "variable_expenses": _fmt_decimal(destinacoes_planejadas),
+            "variable_expenses": _fmt_decimal(variaveis_planejados),
             "free": _fmt_decimal(livre),
         }
 
@@ -198,23 +200,21 @@ def montar_resumo_financeiro(
             _previstos_do_mes(mes_ref)
             .filter(tipo=TipoValor.DESPESA, status=Previsto.Status.ABERTO)
             .select_related("categoria")
-            .order_by("vencimento", "id")
+            .order_by(F("vencimento").asc(nulls_last=True), "id")
         )
         payload["pending_payments"] = [
             {
                 "description": item.descricao,
                 "category": item.categoria.nome,
-                "due_date": item.vencimento.isoformat(),
+                "due_date": item.vencimento.isoformat() if item.vencimento else None,
                 "amount": _fmt_decimal(item.valor),
                 "status": _status_pendente(item.vencimento, hoje),
+                "nature": item.natureza,
             }
             for item in pendentes
         ]
 
     if incluir_categorias:
-        gastos_destinacao = (
-            gastos_por_categoria(mes_ref) if planos_por_categoria else {}
-        )
         linhas = (
             despesas_do_mes.values("categoria_id", "categoria__nome")
             .annotate(total=Sum("valor"))
@@ -228,18 +228,13 @@ def montar_resumo_financeiro(
                 if gasto_mes
                 else Decimal("0.0")
             )
-            item_cat = {
-                "category": linha["categoria__nome"],
-                "amount": _fmt_decimal(total_cat),
-                "percent": str(percentual),
-            }
-            cat_id = linha["categoria_id"]
-            if cat_id in planos_por_categoria:
-                planejado = planos_por_categoria[cat_id]
-                gasto_var = gastos_destinacao.get(cat_id, ZERO)
-                item_cat["planned"] = _fmt_decimal(planejado)
-                item_cat["remaining"] = _fmt_decimal(planejado - gasto_var)
-            categorias.append(item_cat)
+            categorias.append(
+                {
+                    "category": linha["categoria__nome"],
+                    "amount": _fmt_decimal(total_cat),
+                    "percent": str(percentual),
+                }
+            )
         payload["expenses_by_category"] = categorias
 
     return payload

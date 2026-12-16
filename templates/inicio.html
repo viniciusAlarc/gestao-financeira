@@ -50,7 +50,7 @@
         <span class="resumo-linha-texto">
           <span class="resumo-linha-rotulo">Falta pagar</span>
           <span class="resumo-linha-meta">
-            {% if qtd_aberta %}{{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}{% if proximas_contas %} · {{ proximas_contas.0.descricao }} {% if proximas_contas.0.vencimento < hoje %}venceu{% else %}vence{% endif %} {{ proximas_contas.0.vencimento|date:"d/m" }}{% endif %}{% else %}Nada em aberto neste mês{% endif %}
+            {% if qtd_aberta %}{{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}{% if proximas_contas %} · {{ proximas_contas.0.descricao }}{% if proximas_contas.0.vencimento %} {% if proximas_contas.0.vencimento < hoje %}venceu{% else %}vence{% endif %} {{ proximas_contas.0.vencimento|date:"d/m" }}{% else %} · sem data{% endif %}{% endif %}{% else %}Nada em aberto neste mês{% endif %}
           </span>
         </span>
         <span class="resumo-linha-valor">{{ previsto_aberto|dinheiro }}</span>
@@ -94,7 +94,7 @@
         <li>
           <span class="conta-preview-nome">{{ conta.descricao }}</span>
           <span class="conta-preview-valor">{{ conta.valor|dinheiro }}</span>
-          <span class="conta-preview-data">{% if conta.vencimento < hoje %}Venceu{% else %}Vence{% endif %} {{ conta.vencimento|date:"d/m" }}</span>
+          <span class="conta-preview-data">{% if conta.vencimento %}{% if conta.vencimento < hoje %}Venceu{% else %}Vence{% endif %} {{ conta.vencimento|date:"d/m" }}{% else %}Sem data{% endif %}{% if conta.eh_variavel %} · Variável{% endif %}</span>
         </li>
         {% endfor %}
       </ul>

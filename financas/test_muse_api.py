@@ -13,11 +13,10 @@ from django.utils import timezone
 from .models import (
     Categoria,
     Conta,
-    Destinacao,
     EntradaFixa,
     GastoFixo,
     Movimento,
-    PlanoDestinacao,
+    NaturezaGasto,
     Previsto,
     TipoValor,
 )
@@ -163,12 +162,17 @@ class MuseFinancialSummaryTests(TestCase):
             status=Previsto.Status.IGNORADO,
         )
 
-        # Destinação (gasto variável) para Mercado: 800 planejados, 300 gastos -> 500 restantes
-        dest = Destinacao.objects.create(
-            categoria=self.cat_mercado, valor=Decimal("800.00"), ativa=True
-        )
-        PlanoDestinacao.objects.create(
-            destinacao=dest, competencia=mes, valor=Decimal("800.00"), ativo=True
+        # Gasto variável previsto no mês (sem data, em aberto): entra no plano e no pending
+        Previsto.objects.create(
+            competencia=mes,
+            descricao="Mercado",
+            natureza=NaturezaGasto.VARIAVEL,
+            valor=Decimal("800.00"),
+            vencimento=None,
+            tipo=TipoValor.DESPESA,
+            categoria=self.cat_mercado,
+            conta=self.conta_ativa,
+            status=Previsto.Status.ABERTO,
         )
 
         resposta = self.client.get(self.url, **self.headers)
@@ -194,13 +198,13 @@ class MuseFinancialSummaryTests(TestCase):
             },
         )
 
-        # Gasto realizado: 1200 + 300 = 1500 (Investimento fora do gasto); falta pagar: 120 (1 item)
+        # Gasto realizado: 1200 + 300 = 1500; falta pagar: 120 (fixo) + 800 (variável) = 920 (2 itens)
         self.assertEqual(
             dados["expenses"],
-            {"paid": "1500.00", "pending": "120.00", "pending_count": 1},
+            {"paid": "1500.00", "pending": "920.00", "pending_count": 2},
         )
 
-        # Só despesas abertas em pending_payments
+        # Despesas abertas em pending_payments (com data primeiro, sem data depois)
         self.assertEqual(
             dados["pending_payments"],
             [
@@ -210,11 +214,20 @@ class MuseFinancialSummaryTests(TestCase):
                     "due_date": hoje.isoformat(),
                     "amount": "120.00",
                     "status": "due_today",
-                }
+                    "nature": "fixo",
+                },
+                {
+                    "description": "Mercado",
+                    "category": "Mercado",
+                    "due_date": None,
+                    "amount": "800.00",
+                    "status": "pending",
+                    "nature": "variavel",
+                },
             ],
         )
 
-        # Categorias ordenadas por valor decrescente; Mercado traz planned e remaining
+        # Categorias ordenadas por valor decrescente
         self.assertEqual(
             dados["expenses_by_category"],
             [
@@ -227,8 +240,6 @@ class MuseFinancialSummaryTests(TestCase):
                     "category": "Mercado",
                     "amount": "300.00",
                     "percent": "20.0",
-                    "planned": "800.00",
-                    "remaining": "500.00",
                 },
             ],
         )

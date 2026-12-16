@@ -9,7 +9,7 @@
   <div>
     <h1 class="olho">Mês</h1>
     <p class="mes-atual">{{ mes_atual|date:"F"|capfirst }} de {{ mes_atual|date:"Y" }}</p>
-    <p class="nota">Plano do mês: entradas, gastos fixos e gastos variáveis.</p>
+    <p class="nota">Plano do mês: entradas e gastos previstos (fixos e variáveis).</p>
   </div>
   <nav class="mes-controle" aria-label="Navegação de mês">
     <a class="mes-seta" href="?mes={{ mes_anterior|date:'Y-m' }}" aria-label="Mês anterior"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></a>
@@ -24,14 +24,14 @@
 {% endif %}
 
 <div class="mes-acoes">
-  {% if form_entrada or form_fixo or form_destinacao or form %}
+  {% if form_entrada or form_fixo or form_variavel or form %}
   <details class="adicionar-menu">
     <summary>+ Adicionar</summary>
     <div class="adicionar-opcoes">
       {% if form_entrada %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=entrada#novo">Entrada</a>{% endif %}
       {% if form_fixo %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=fixo#novo">Gasto fixo</a>{% endif %}
-      {% if form_destinacao %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=variavel#novo">Gasto variável</a>{% endif %}
-      {% if form %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=avulso#novo">Gasto fixo avulso</a>{% endif %}
+      {% if form_variavel %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=variavel#novo">Gasto variável</a>{% endif %}
+      {% if form %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=avulso#novo">Gasto avulso</a>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -92,24 +92,31 @@
     <button type="submit" class="botao-primario">Adicionar gasto fixo</button>
   </form>
 </details>
-{% elif form_aberto == "variavel" and form_destinacao %}
+{% elif form_aberto == "variavel" and form_variavel %}
 <details class="form-novo" open id="novo">
   <summary class="acao">Adicionar gasto variável</summary>
   <form method="post" class="formulario-rapido">
     {% csrf_token %}
-    {% if form_destinacao.non_field_errors %}<p class="erro" role="alert">{{ form_destinacao.non_field_errors|join:" " }}</p>{% endif %}
-    <label for="{{ form_destinacao.categoria.id_for_label }}">{{ form_destinacao.categoria.label }}</label>
-    {{ form_destinacao.categoria }}
-    {% if form_destinacao.categoria.errors %}<p class="erro" id="{{ form_destinacao.categoria.auto_id }}_error" role="alert">{{ form_destinacao.categoria.errors|join:" " }}</p>{% endif %}
-    <label for="{{ form_destinacao.valor.id_for_label }}">{{ form_destinacao.valor.label }}</label>
-    {{ form_destinacao.valor }}
-    {% if form_destinacao.valor.help_text %}<p class="ajuda">{{ form_destinacao.valor.help_text }}</p>{% endif %}
-    {% if form_destinacao.valor.errors %}<p class="erro" id="{{ form_destinacao.valor.auto_id }}_error" role="alert">{{ form_destinacao.valor.errors|join:" " }}</p>{% endif %}
-    <label class="campo-checkbox" for="{{ form_destinacao.ativa.id_for_label }}">
-      {{ form_destinacao.ativa }}
-      <span>{{ form_destinacao.ativa.label }}</span>
+    {% if form_variavel.non_field_errors %}<p class="erro" role="alert">{{ form_variavel.non_field_errors|join:" " }}</p>{% endif %}
+    <label for="{{ form_variavel.descricao.id_for_label }}">{{ form_variavel.descricao.label }}</label>
+    {{ form_variavel.descricao }}
+    {% if form_variavel.descricao.errors %}<p class="erro" id="{{ form_variavel.descricao.auto_id }}_error" role="alert">{{ form_variavel.descricao.errors|join:" " }}</p>{% endif %}
+    <label for="{{ form_variavel.valor.id_for_label }}">{{ form_variavel.valor.label }}</label>
+    {{ form_variavel.valor }}
+    {% if form_variavel.valor.help_text %}<p class="ajuda">{{ form_variavel.valor.help_text }}</p>{% endif %}
+    {% if form_variavel.valor.errors %}<p class="erro" id="{{ form_variavel.valor.auto_id }}_error" role="alert">{{ form_variavel.valor.errors|join:" " }}</p>{% endif %}
+    <label for="{{ form_variavel.dia_vencimento.id_for_label }}">{{ form_variavel.dia_vencimento.label }}</label>
+    {{ form_variavel.dia_vencimento }}
+    {% if form_variavel.dia_vencimento.help_text %}<p class="ajuda">{{ form_variavel.dia_vencimento.help_text }}</p>{% endif %}
+    {% if form_variavel.dia_vencimento.errors %}<p class="erro" id="{{ form_variavel.dia_vencimento.auto_id }}_error" role="alert">{{ form_variavel.dia_vencimento.errors|join:" " }}</p>{% endif %}
+    <label for="{{ form_variavel.categoria.id_for_label }}">{{ form_variavel.categoria.label }}</label>
+    {{ form_variavel.categoria }}
+    {% if form_variavel.categoria.errors %}<p class="erro" id="{{ form_variavel.categoria.auto_id }}_error" role="alert">{{ form_variavel.categoria.errors|join:" " }}</p>{% endif %}
+    <label class="campo-checkbox" for="{{ form_variavel.ativo.id_for_label }}">
+      {{ form_variavel.ativo }}
+      <span>{{ form_variavel.ativo.label }}</span>
     </label>
-    {% if form_destinacao.ativa.errors %}<p class="erro" id="{{ form_destinacao.ativa.auto_id }}_error" role="alert">{{ form_destinacao.ativa.errors|join:" " }}</p>{% endif %}
+    {% if form_variavel.ativo.errors %}<p class="erro" id="{{ form_variavel.ativo.auto_id }}_error" role="alert">{{ form_variavel.ativo.errors|join:" " }}</p>{% endif %}
     <button type="submit" class="botao-primario">Adicionar gasto variável</button>
   </form>
 </details>
@@ -187,116 +194,135 @@
   {% endif %}
 </section>
 
-<div class="mes-grade">
-  <section class="bloco secao-mes" aria-label="Gastos fixos do mês">
-    <div class="secao-cabecalho">
-      <div>
-        <h2 class="secao-titulo">Gastos fixos</h2>
-        <p class="secao-nota">Contas com data de vencimento.</p>
-      </div>
-      {% if compromissos_planejados_mes %}<p class="secao-total">{{ compromissos_planejados_mes|dinheiro }} no mês</p>{% endif %}
+<section class="bloco secao-mes" aria-label="Gastos previstos do mês">
+  <div class="secao-cabecalho">
+    <div>
+      <h2 class="secao-titulo">Gastos previstos</h2>
+      <p class="secao-nota">Fixos e variáveis do mês. Nos variáveis, o check pede o valor pago.</p>
     </div>
+    {% if total_previstos_despesa_mes %}<p class="secao-total">{{ total_previstos_despesa_mes|dinheiro }} no mês</p>{% endif %}
+  </div>
 
-    {% if previstos_despesa %}
-      {% for grupo in grupos_despesa %}
-        {% if grupo.itens %}
-        <section class="grupo-previstos" aria-label="{{ grupo.titulo }}">
-          <h3 class="grupo-titulo">{{ grupo.titulo }}</h3>
-          <ul class="previstos">
-            {% for previsto in grupo.itens %}
-            <li class="previsto{% if previsto.status == 'ignorado' %} pago{% endif %}">
-              <form method="post" action="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" class="previsto-check">
-                {% csrf_token %}
-                <input type="checkbox" id="pago-{{ previsto.pk }}" onchange="this.form.submit()"{% if previsto.status == 'ignorado' %} checked{% endif %} aria-label="{% if previsto.status == 'ignorado' %}Desmarcar pago: {{ previsto.descricao }}{% else %}Marcar como pago: {{ previsto.descricao }}{% endif %}">
-                <label for="pago-{{ previsto.pk }}" class="previsto-rotulo">
-                  <span class="previsto-texto">
-                    <span class="previsto-titulo">{{ previsto.descricao }}</span>
-                    <span class="previsto-meta">
-                      <span>{{ previsto.categoria.nome }}</span>
-                      <span class="separador" aria-hidden="true">·</span>
+  {% if previstos_despesa %}
+    {% for grupo in grupos_despesa %}
+      {% if grupo.itens %}
+      <section class="grupo-previstos" aria-label="{{ grupo.titulo }}">
+        <h3 class="grupo-titulo">{{ grupo.titulo }}</h3>
+        <ul class="previstos">
+          {% for previsto in grupo.itens %}
+          <li class="previsto{% if previsto.status == 'ignorado' %} pago{% endif %}{% if previsto.eh_variavel %} variavel{% endif %}">
+            {% if previsto.eh_variavel and previsto.status == 'aberto' %}
+            <form method="post" action="{% url 'financas:ignorar_previsto' previsto.pk %}" class="previsto-check previsto-check-variavel">
+              {% csrf_token %}
+              <input type="checkbox" id="pago-{{ previsto.pk }}" data-abrir-valor="valor-box-{{ previsto.pk }}" aria-label="Informar valor pago e marcar: {{ previsto.descricao }}">
+              <label for="pago-{{ previsto.pk }}" class="previsto-rotulo">
+                <span class="previsto-texto">
+                  <span class="previsto-titulo">{{ previsto.descricao }}</span>
+                  <span class="previsto-meta">
+                    <span class="estado estado-variavel">Variável</span>
+                    <span class="separador" aria-hidden="true">·</span>
+                    <span>{{ previsto.categoria.nome }}</span>
+                    <span class="separador" aria-hidden="true">·</span>
+                    {% if previsto.vencimento %}
                       <span>vence {{ previsto.vencimento|date:"d/m" }}</span>
-                      {% if previsto.status == 'ignorado' %}<span class="estado estado-pago">Pago</span>
-                      {% elif previsto.vencimento < hoje %}<span class="estado estado-atraso">Atrasado</span>
+                      {% if previsto.vencimento < hoje %}<span class="estado estado-atraso">Atrasado</span>
                       {% elif previsto.vencimento == hoje %}<span class="estado estado-hoje">Vence hoje</span>{% endif %}
-                    </span>
+                    {% else %}
+                      <span>sem data</span>
+                    {% endif %}
                   </span>
-                  <span class="previsto-valor">{{ previsto.valor|dinheiro }}</span>
-                </label>
-                <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Pago{% endif %}</button></noscript>
-              </form>
-            </li>
-            {% endfor %}
-          </ul>
-        </section>
-        {% endif %}
-      {% endfor %}
-      <div class="total-previstos">
-        <p class="rotulo">Falta pagar{% if qtd_aberta %} <span class="contas">· {{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}</span>{% endif %}</p>
-        <strong>{{ total_aberto|dinheiro }}</strong>
-      </div>
-      <p class="rodape-tela">{{ qtd_paga }} pago{{ qtd_paga|pluralize }} em {{ mes_atual|date:"F" }}. Agrupada por urgência.</p>
-      <p class="nota">Marcar como pago só atualiza a lista. O gasto entra pela importação do banco.</p>
-    {% else %}
-      <p class="vazio">Nenhum gasto fixo neste mês.</p>
-    {% endif %}
-  </section>
-
-  <section class="bloco secao-mes" aria-label="Gastos variáveis do mês">
-    <div class="secao-cabecalho">
-      <div>
-        <h2 class="secao-titulo">Gastos variáveis</h2>
-        <p class="secao-nota">Limite mensal por categoria.</p>
-      </div>
-      {% if total_destinacoes %}<p class="secao-total">{{ total_destinacoes|dinheiro }} planejado</p>{% endif %}
-    </div>
-
-    <ul class="destinacoes">
-      {% for item in destinacoes %}
-      <li class="destinacao{% if not item.plano.ativo %} sem-plano{% endif %}">
-        <div class="destinacao-cabecalho">
-          <span class="destinacao-nome">{{ item.destinacao.categoria.nome }}</span>
-          {% if item.plano.ativo %}
-            <span class="destinacao-valor">{{ item.plano.valor|dinheiro }}</span>
-          {% else %}
-            <span class="destinacao-valor">Sem plano neste mês</span>
-          {% endif %}
-        </div>
-        {% if item.plano.ativo %}
-        <div class="destinacao-barra" role="img" aria-label="Gasto de {{ item.gasto|dinheiro }} de {{ item.plano.valor|dinheiro }}">
-          <span class="destinacao-preenchimento{% if item.gasto > item.plano.valor %} estourou{% endif %}" style="width: {{ item.percentual|unlocalize }}%"></span>
-        </div>
-        <div class="destinacao-numeros">
-          <span>Gasto {{ item.gasto|dinheiro }}</span>
-          <span class="{% if item.resta < 0 %}alerta{% else %}positivo{% endif %}">
-            {% if item.resta < 0 %}Estourou {{ item.resta|dinheiro|cut:"-" }}{% else %}Resta {{ item.resta|dinheiro }}{% endif %}
-          </span>
-        </div>
-        {% endif %}
-        <div class="movimento-acoes">
-          <a class="acao" href="{% url 'financas:editar_destinacao' item.destinacao.pk %}">Editar</a>
-          <form method="post" action="{% url 'financas:alternar_destinacao_do_mes' item.destinacao.pk %}">
-            {% csrf_token %}
-            <input type="hidden" name="mes" value="{{ mes_atual|date:'Y-m' }}">
-            <button type="submit" class="acao">{% if item.plano.ativo %}Remover do mês{% else %}Planejar este mês{% endif %}</button>
-          </form>
-        </div>
-      </li>
-      {% empty %}
-        <p class="vazio">Nenhum gasto variável neste mês.</p>
-      {% endfor %}
-    </ul>
-
-    {% if total_destinacoes %}
+                </span>
+                <span class="previsto-valor">{{ previsto.valor|dinheiro }}</span>
+              </label>
+              <div class="variavel-valor-form" id="valor-box-{{ previsto.pk }}" hidden>
+                <label class="sr-only" for="valor-pago-{{ previsto.pk }}">Valor pago de {{ previsto.descricao }}</label>
+                <input type="text" name="valor_pago" id="valor-pago-{{ previsto.pk }}" class="campo campo-valor-inline" inputmode="decimal" autocomplete="off" value="{{ previsto.valor|floatformat:2 }}" placeholder="0,00" required>
+                <button type="submit" class="botao-primario botao-inline">Confirmar</button>
+                <button type="button" class="acao botao-cancelar-valor" data-fechar-valor="valor-box-{{ previsto.pk }}" data-check="pago-{{ previsto.pk }}">Cancelar</button>
+              </div>
+            </form>
+            {% else %}
+            <form method="post" action="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" class="previsto-check">
+              {% csrf_token %}
+              <input type="checkbox" id="pago-{{ previsto.pk }}" onchange="this.form.submit()"{% if previsto.status == 'ignorado' %} checked{% endif %} aria-label="{% if previsto.status == 'ignorado' %}Desmarcar pago: {{ previsto.descricao }}{% else %}Marcar como pago: {{ previsto.descricao }}{% endif %}">
+              <label for="pago-{{ previsto.pk }}" class="previsto-rotulo">
+                <span class="previsto-texto">
+                  <span class="previsto-titulo">{{ previsto.descricao }}</span>
+                  <span class="previsto-meta">
+                    {% if previsto.eh_variavel %}<span class="estado estado-variavel">Variável</span><span class="separador" aria-hidden="true">·</span>{% endif %}
+                    <span>{{ previsto.categoria.nome }}</span>
+                    <span class="separador" aria-hidden="true">·</span>
+                    {% if previsto.vencimento %}
+                      <span>vence {{ previsto.vencimento|date:"d/m" }}</span>
+                    {% else %}
+                      <span>sem data</span>
+                    {% endif %}
+                    {% if previsto.status == 'ignorado' %}
+                      <span class="estado estado-pago">Pago</span>
+                      {% if previsto.eh_variavel and previsto.valor_pago and previsto.valor_pago != previsto.valor %}
+                        <span class="separador" aria-hidden="true">·</span>
+                        <span>estimado {{ previsto.valor|dinheiro }}</span>
+                      {% endif %}
+                    {% elif previsto.vencimento and previsto.vencimento < hoje %}<span class="estado estado-atraso">Atrasado</span>
+                    {% elif previsto.vencimento and previsto.vencimento == hoje %}<span class="estado estado-hoje">Vence hoje</span>{% endif %}
+                  </span>
+                </span>
+                <span class="previsto-valor">{{ previsto.valor_efetivo|dinheiro }}</span>
+              </label>
+              <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Pago{% endif %}</button></noscript>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+    {% endfor %}
     <div class="total-previstos">
-      <p class="rotulo">Resta do gasto variável · {{ total_gasto_destinacoes|dinheiro }} gasto</p>
-      <strong class="{% if total_resta_destinacoes < 0 %}alerta{% endif %}">{{ total_resta_destinacoes|dinheiro }}</strong>
+      <p class="rotulo">Falta pagar{% if qtd_aberta %} <span class="contas">· {{ qtd_aberta }} conta{{ qtd_aberta|pluralize }}</span>{% endif %}</p>
+      <strong>{{ total_aberto|dinheiro }}</strong>
     </div>
-    {% endif %}
-  </section>
-</div>
+    <p class="rodape-tela">{{ qtd_paga }} pago{{ qtd_paga|pluralize }} em {{ mes_atual|date:"F" }}. Agrupada por urgência.</p>
+    <p class="nota">Marcar como pago só atualiza a lista. O gasto entra pela importação do banco.</p>
+  {% else %}
+    <p class="vazio">Nenhum gasto previsto neste mês.</p>
+  {% endif %}
+</section>
 
 <div class="total-previstos total-plano">
-  {% include "_resumo_plano.html" with entradas=entradas_planejadas_mes fixos=compromissos_planejados_mes variaveis=total_destinacoes only %}
+  {% include "_resumo_plano.html" with entradas=entradas_planejadas_mes fixos=compromissos_planejados_mes variaveis=variaveis_planejados_mes only %}
   <strong class="{% if livre < 0 %}alerta{% endif %}">Livre no mês <span>{{ livre|dinheiro }}</span></strong>
 </div>
+
+<script>
+  (function () {
+    document.querySelectorAll('input[data-abrir-valor]').forEach(function (check) {
+      check.addEventListener('change', function () {
+        const box = document.getElementById(check.dataset.abrirValor);
+        if (!box) return;
+        if (check.checked) {
+          box.hidden = false;
+          const campo = box.querySelector('input[name="valor_pago"]');
+          if (campo) {
+            campo.focus();
+            campo.select();
+          }
+        } else {
+          box.hidden = true;
+        }
+      });
+    });
+    document.querySelectorAll('button[data-fechar-valor]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const box = document.getElementById(btn.dataset.fecharValor);
+        const check = document.getElementById(btn.dataset.check);
+        if (box) box.hidden = true;
+        if (check) {
+          check.checked = false;
+          check.focus();
+        }
+      });
+    });
+  })();
+</script>
 {% endblock %}

@@ -250,49 +250,6 @@ class FormularioDestinacaoTests(BaseDestinacoes):
 
 
 class TelaDestinacoesTests(BaseDestinacoes):
-    def test_criar_pela_tela_gera_o_plano_do_mes(self):
-        resposta = self.client.post(
-            self.url,
-            {
-                "destinacao-categoria": self.despesa.pk,
-                "destinacao-valor": "400,00",
-                "destinacao-ativa": "on",
-            },
-        )
-
-        self.assertRedirects(resposta, self.url)
-        destinacao = Destinacao.objects.get()
-        self.assertEqual(destinacao.categoria, self.despesa)
-        self.assertEqual(destinacao.valor, Decimal("400.00"))
-        plano = PlanoDestinacao.objects.get()
-        self.assertEqual(plano.destinacao, destinacao)
-        self.assertEqual(plano.competencia, self.mes)
-        self.assertEqual(plano.valor, Decimal("400.00"))
-        self.assertTrue(plano.ativo)
-
-    def test_tela_mostra_planejado_gasto_e_resta(self):
-        self.criar_destinacao()
-        garantir_planos_do_mes(self.mes)
-        self.criar_movimento("150.00")
-
-        resposta = self.client.get(self.url)
-
-        item = resposta.context["destinacoes"][0]
-        self.assertEqual(item["plano"].valor, Decimal("400.00"))
-        self.assertEqual(item["gasto"], Decimal("150.00"))
-        self.assertEqual(item["resta"], Decimal("250.00"))
-        self.assertEqual(resposta.context["total_destinacoes"], Decimal("400.00"))
-        self.assertEqual(
-            resposta.context["total_gasto_destinacoes"], Decimal("150.00")
-        )
-        self.assertEqual(
-            resposta.context["total_resta_destinacoes"], Decimal("250.00")
-        )
-        self.assertContains(resposta, "Gasolina")
-        self.assertContains(resposta, "R$ 400,00")
-        self.assertContains(resposta, "R$ 150,00")
-        self.assertContains(resposta, "R$ 250,00")
-
     def test_remover_e_devolver_do_mes_nao_apaga_o_plano(self):
         destinacao = self.criar_destinacao()
         garantir_planos_do_mes(self.mes)
@@ -305,9 +262,8 @@ class TelaDestinacoesTests(BaseDestinacoes):
         plano = PlanoDestinacao.objects.get()
         self.assertFalse(plano.ativo)
 
-        resposta = self.client.get(self.url)
-        self.assertEqual(resposta.context["total_destinacoes"], Decimal("0.00"))
         # a geração não recria o plano removido
+        garantir_planos_do_mes(self.mes)
         self.assertEqual(PlanoDestinacao.objects.count(), 1)
 
         self.client.post(url, dados)
@@ -378,7 +334,9 @@ class DesativacaoGastoFixoTests(BaseDestinacoes):
 
 
 class InicioComDestinacoesTests(BaseDestinacoes):
-    def test_livre_desconta_compromissos_e_destinacoes(self):
+    def test_livre_desconta_fixos_e_variaveis(self):
+        from .models import NaturezaGasto
+
         EntradaFixa.objects.create(
             descricao="Salário",
             valor=Decimal("5000.00"),
@@ -393,8 +351,13 @@ class InicioComDestinacoesTests(BaseDestinacoes):
             categoria=self.outra_despesa,
             conta=self.conta,
         )
-        self.criar_destinacao()
-        self.criar_movimento("100.00")
+        GastoFixo.objects.create(
+            descricao="Gasolina",
+            natureza=NaturezaGasto.VARIAVEL,
+            valor=Decimal("400.00"),
+            categoria=self.despesa,
+            conta=self.conta,
+        )
 
         resposta = self.client.get(reverse("financas:inicio"))
 
@@ -406,12 +369,6 @@ class InicioComDestinacoesTests(BaseDestinacoes):
         )
         self.assertEqual(
             resposta.context["destinacoes_planejadas"], Decimal("400.00")
-        )
-        self.assertEqual(
-            resposta.context["destinacoes_gasto"], Decimal("100.00")
-        )
-        self.assertEqual(
-            resposta.context["destinacoes_resta"], Decimal("300.00")
         )
         self.assertEqual(resposta.context["livre"], Decimal("2800.00"))
 

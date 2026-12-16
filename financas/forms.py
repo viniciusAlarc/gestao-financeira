@@ -20,6 +20,7 @@ from .models import (
     EntradaFixa,
     GastoFixo,
     Movimento,
+    NaturezaGasto,
     Previsto,
     Tarefa,
     TipoValor,
@@ -246,6 +247,7 @@ class GastoFixoForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["dia_vencimento"].required = True
         categorias = Categoria.objects.filter(
             ativa=True, tipo=TipoValor.DESPESA
         )
@@ -255,6 +257,42 @@ class GastoFixoForm(forms.ModelForm):
                 | Q(pk=self.instance.categoria_id)
             )
         _opcoes_de_categoria(self.fields["categoria"], categorias)
+
+
+class GastoVariavelForm(GastoFixoForm):
+    """Cadastro do gasto mensal variável: valor estimado, dia opcional e check com valor."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.natureza = NaturezaGasto.VARIAVEL
+        self.fields["valor"].label = "Valor estimado"
+        self.fields["valor"].help_text = (
+            "Valor usado no plano do mês até você marcar como pago e informar o valor real."
+        )
+        self.fields["dia_vencimento"].required = False
+        self.fields["dia_vencimento"].label = "Dia do vencimento (opcional)"
+        self.fields["dia_vencimento"].help_text = (
+            "Deixe em branco se não tiver dia fixo no mês."
+        )
+
+
+class ValorPagoForm(forms.Form):
+    """Valor real informado ao dar check num gasto variável."""
+
+    valor_pago = ValorBrasileiroField(
+        label="Valor pago",
+        max_digits=15,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "0,00",
+            }
+        ),
+    )
 
 
 class EntradaFixaForm(forms.ModelForm):

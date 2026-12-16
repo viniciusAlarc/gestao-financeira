@@ -58,8 +58,13 @@ def garantir_previstos_do_mes(referencia: date | None = None) -> None:
                     fixo=gasto,
                     competencia=competencia,
                     descricao=gasto.descricao,
+                    natureza=gasto.natureza,
                     valor=gasto.valor,
-                    vencimento=_dia_no_mes(gasto.dia_vencimento, referencia),
+                    vencimento=(
+                        _dia_no_mes(gasto.dia_vencimento, referencia)
+                        if gasto.dia_vencimento
+                        else None
+                    ),
                     tipo=TipoValor.DESPESA,
                     categoria_id=gasto.categoria_id,
                     conta_id=gasto.conta_id,
@@ -112,8 +117,13 @@ def atualizar_previsto_do_mes(
         status=Previsto.Status.ABERTO,
     ).update(
         descricao=gasto.descricao,
+        natureza=gasto.natureza,
         valor=gasto.valor,
-        vencimento=_dia_no_mes(gasto.dia_vencimento, referencia),
+        vencimento=(
+            _dia_no_mes(gasto.dia_vencimento, referencia)
+            if gasto.dia_vencimento
+            else None
+        ),
         categoria=gasto.categoria,
         conta=gasto.conta,
     )
