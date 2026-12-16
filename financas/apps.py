@@ -1,5 +1,22 @@
 from django.apps import AppConfig
+from django.db.backends.signals import connection_created
 from django.db.models.signals import post_delete, post_save
+
+
+def _configurar_sqlite(sender, connection, **kwargs):
+    """Ajustes seguros de performance para SQLite (local e NFS/PythonAnywhere).
+
+    Mantém 16 MB de page cache e tabelas temporárias em RAM, acelera escrita
+    com `synchronous=NORMAL` e garante integridade referencial. Evita `WAL` e
+    `mmap_size` porque o disco do PythonAnywhere usa NFS.
+    """
+    if connection.vendor != "sqlite":
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("PRAGMA temp_store = MEMORY;")
+        cursor.execute("PRAGMA cache_size = -16000;")
+        cursor.execute("PRAGMA synchronous = NORMAL;")
+        cursor.execute("PRAGMA foreign_keys = ON;")
 
 
 def _invalidar_previstos(**kwargs):
@@ -19,6 +36,10 @@ class FinancasConfig(AppConfig):
     name = "financas"
 
     def ready(self):
+        connection_created.connect(
+            _configurar_sqlite,
+            dispatch_uid="financas_configurar_sqlite",
+        )
         from .models import (
             Categoria,
             Destinacao,

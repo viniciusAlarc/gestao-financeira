@@ -34,17 +34,21 @@ def _chave_alfabetica(categoria):
     return (sem_acento.casefold(), categoria.tipo, categoria.pk)
 
 
-def _opcoes_de_categoria(campo, categorias):
+def _opcoes_de_categoria(campo, categorias, lista_pronta=None):
     """Deixa as opções do campo Categoria em ordem alfabética de verdade (2026-11-08).
 
     A ordenação do banco (`tipo`, `nome`) não serve para achar categoria: compara
     byte a byte, então "Água" e "Ótica" caem depois de "Z", e a lista do formulário
     fica na ordem em que o banco devolveu, misturando despesa e receita por bloco.
     A lista é curta, então ordenar aqui em Python custa nada.
+
+    Quando a view já carregou as categorias ativas em memória (`lista_pronta`),
+    evita repetir a consulta SQL no `__init__` de cada formulário.
     """
     campo.queryset = categorias
     campo.empty_label = "Escolha a categoria"
-    ordenadas = sorted(categorias, key=_chave_alfabetica)
+    itens = lista_pronta if lista_pronta is not None else categorias
+    ordenadas = sorted(itens, key=_chave_alfabetica)
     campo.choices = [("", campo.empty_label)] + [(c.pk, str(c)) for c in ordenadas]
 
 
@@ -189,7 +193,7 @@ class MovimentoRapidoForm(forms.ModelForm):
             "descricao": forms.TextInput(attrs={"class": "campo"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, categorias_prontas=None, **kwargs):
         super().__init__(*args, **kwargs)
         categorias = Categoria.objects.filter(ativa=True)
         # Na edição, a categoria atual continua disponível mesmo se foi desativada
@@ -198,7 +202,10 @@ class MovimentoRapidoForm(forms.ModelForm):
             categorias = Categoria.objects.filter(
                 Q(ativa=True) | Q(pk=self.instance.categoria_id)
             )
-        _opcoes_de_categoria(self.fields["categoria"], categorias)
+            categorias_prontas = None
+        _opcoes_de_categoria(
+            self.fields["categoria"], categorias, lista_pronta=categorias_prontas
+        )
 
 
 class GastoFixoForm(forms.ModelForm):
@@ -245,7 +252,7 @@ class GastoFixoForm(forms.ModelForm):
             "dia_vencimento": "Em mês mais curto, cai no último dia.",
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, categorias_prontas=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["dia_vencimento"].required = True
         categorias = Categoria.objects.filter(
@@ -256,7 +263,10 @@ class GastoFixoForm(forms.ModelForm):
                 Q(ativa=True, tipo=TipoValor.DESPESA)
                 | Q(pk=self.instance.categoria_id)
             )
-        _opcoes_de_categoria(self.fields["categoria"], categorias)
+            categorias_prontas = None
+        _opcoes_de_categoria(
+            self.fields["categoria"], categorias, lista_pronta=categorias_prontas
+        )
 
 
 class GastoVariavelForm(GastoFixoForm):
@@ -339,7 +349,7 @@ class EntradaFixaForm(forms.ModelForm):
             "dia_recebimento": "Em mês mais curto, cai no último dia.",
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, categorias_prontas=None, **kwargs):
         super().__init__(*args, **kwargs)
         categorias = Categoria.objects.filter(
             ativa=True, tipo=TipoValor.RECEITA
@@ -349,7 +359,10 @@ class EntradaFixaForm(forms.ModelForm):
                 Q(ativa=True, tipo=TipoValor.RECEITA)
                 | Q(pk=self.instance.categoria_id)
             )
-        _opcoes_de_categoria(self.fields["categoria"], categorias)
+            categorias_prontas = None
+        _opcoes_de_categoria(
+            self.fields["categoria"], categorias, lista_pronta=categorias_prontas
+        )
 
     def clean_categoria(self):
         """Só categoria de receita: despesa é recusada (decisão de 2026-11-22)."""
@@ -534,11 +547,12 @@ class PrevistoForm(forms.ModelForm):
         labels = {"categoria": "Categoria"}
         widgets = {"categoria": forms.Select(attrs={"class": "campo"})}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, categorias_prontas=None, **kwargs):
         super().__init__(*args, **kwargs)
         _opcoes_de_categoria(
             self.fields["categoria"],
             Categoria.objects.filter(ativa=True, tipo=TipoValor.DESPESA),
+            lista_pronta=categorias_prontas,
         )
 
 

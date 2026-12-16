@@ -122,21 +122,32 @@ def _nivel(concluidas: int, total: int) -> int | None:
     return PARCIAL
 
 
+def conclusoes_do_mes(dono, mes: date) -> dict[date, set[int]]:
+    """Mapa `data -> {tarefa_id}` das conclusões de um perfil no mês."""
+    mes = mes.replace(day=1)
+    ultimo_dia = date(
+        mes.year, mes.month, calendar.monthrange(mes.year, mes.month)[1]
+    )
+    conclusoes: dict[date, set[int]] = {}
+    for data, tarefa_id in ConclusaoTarefa.objects.filter(
+        tarefa__dono=dono, data__range=(mes, ultimo_dia)
+    ).values_list("data", "tarefa_id"):
+        conclusoes.setdefault(data, set()).add(tarefa_id)
+    return conclusoes
+
+
 def calendario_do_mes(
-    dono, mes: date, tarefas=None
+    dono, mes: date, tarefas=None, conclusoes: dict[date, set[int]] | None = None
 ) -> list[list[DiaDaRotina | None]]:
     """Semanas do mês (domingo a sábado) com o cumprimento de cada dia.
 
     Só entram no total de um dia as tarefas do perfil criadas até aquele dia e
     que valem no dia da semana dele. Conclusão de tarefa de outro perfil nunca
-    entra (G9). Quando `tarefas` já foi carregada pela view, reaproveita sem
-    consultar o banco de novo.
+    entra (G9). Quando `tarefas` ou `conclusoes` já foram carregadas pela view,
+    reaproveita sem consultar o banco de novo.
     """
     mes = mes.replace(day=1)
     hoje = timezone.localdate()
-    ultimo_dia = date(
-        mes.year, mes.month, calendar.monthrange(mes.year, mes.month)[1]
-    )
 
     if tarefas is not None:
         criacoes = [
@@ -151,11 +162,8 @@ def calendario_do_mes(
             ).values_list("id", "criada_em", "dias_semana")
         ]
 
-    conclusoes: dict[date, set[int]] = {}
-    for data, tarefa_id in ConclusaoTarefa.objects.filter(
-        tarefa__dono=dono, data__range=(mes, ultimo_dia)
-    ).values_list("data", "tarefa_id"):
-        conclusoes.setdefault(data, set()).add(tarefa_id)
+    if conclusoes is None:
+        conclusoes = conclusoes_do_mes(dono, mes)
 
     semanas = []
     for semana in calendar.Calendar(firstweekday=6).monthdatescalendar(

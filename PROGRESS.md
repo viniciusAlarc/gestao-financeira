@@ -3,6 +3,26 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-16 — Velocidade e fluidez: navegação instantânea, Mês sem reload, SQLite em RAM e Service Worker
+
+**Pedido do dono:** deixar o app 5x mais rápido e fluído (tanto na troca de telas quanto nas interações diárias no celular/PythonAnywhere).
+
+**Diagnóstico e o que mudou:**
+- **Troca instantânea de telas sem recarregar topo/barra inferior** (`templates/base.html`, `financas/static/financas/navegacao.js`): `<main id="conteudo-principal">` agora é o único bloco trocado na navegação GET; cabeçalho, barra inferior e sprite SVG permanecem intactos no DOM. Entrou cache em memória (SWR, 12s fresco / 60s stale, limpo automaticamente em qualquer POST ou após 30s em segundo plano — nunca grava dados financeiros em `localStorage`) e prefetch por intenção (`pointerdown`/toque no celular e hover/foco no desktop) com deduplicação de requisições (`emVoo`), evitando desperdício no worker único do PythonAnywhere.
+- **Tela Mês 100% sem full-page reload e com UI otimista** (`templates/_painel_mes.html`, `templates/previstos.html`, `financas/views.py`, `financas/static/financas/navegacao.js`): extraído o fragmento `#painel-mes` (no padrão de `_painel_rotina.html`), substituindo `onchange="this.form.submit()"` (que furava o `hx-boost` e fazia POST + 302 + reload completo) por `hx-post`/`hx-get` direto no `#painel-mes` (1 único round-trip, preservando a rolagem). Checks de **Mês** e **Rotina** agora aplicam o estado visual imediatamente (0ms) antes da confirmação do servidor, com delegação global do campo inline de gasto variável; seletor de perfis da **Rotina** (`templates/_painel_rotina.html`) também passa a usar HTMX parcial. Adicionado `Vary: HX-Request, HX-Target` nas rotas com resposta mista.
+- **SQLite e queries enxutas no backend** (`config/settings.py`, `financas/apps.py`, `financas/forms.py`, `financas/rotina.py`, `financas/views.py`):
+  - `CONN_MAX_AGE = 60` e `timeout = 20` no SQLite + PRAGMAs seguros para local e NFS/PythonAnywhere (`temp_store=MEMORY`, `cache_size=-16000` [16 MB em RAM], `synchronous=NORMAL`, `foreign_keys=ON`).
+  - `inicio`: unificadas as consultas de saldo, gasto do mês e existência de movimentos numa única agregação; pula `top_categorias` quando o gasto do mês é zero.
+  - `previstos`: eliminadas as 6 consultas repetidas de `Categoria` (agora 1 consulta abastece todos os formulários via `categorias_prontas`), unificada a leitura e os totais de `Previsto` do mês em 1 consulta (caiu de ~12 queries para 6 no GET completo e 5 no HTMX parcial).
+  - `lancamentos`: 1 consulta única de categorias ativas e `select_related` enxuto (`categoria`, `criado_por`).
+  - `rotina`: reaproveita `perfis_reais()` e o mapa `conclusoes_do_mes()` entre a lista do dia e o calendário, removendo a subquery `Exists` e a busca duplicada de usuários.
+- **Fluidez tátil e Service Worker do PWA** (`financas/static/financas/navegacao.css`, `templates/sw.js`, `financas/urls.py`, `financas/views.py`): `touch-action: manipulation` e feedback `:active` imediato em todos os controles interativos, micro-transição GPU-only (`opacity` + `translateY`) respeitando `prefers-reduced-motion: reduce`, e Service Worker em `/sw.js` com cache-first exclusivo para `/static/financas/` (zero HTML ou dado financeiro em cache persistente). Cache-busters de `navegacao.css` e `navegacao.js` atualizados para `2026-12-16b`.
+- **Testes** (`financas/test_performance.py`, `financas/test_uso_diario.py`): 12 novos testes cobrindo HTMX parcial do `#painel-mes` (fixo, variável com validação, reabrir e `Vary`), orçamento de queries (`assertNumQueries`) nas 4 telas principais, `/sw.js`, ativos de navegação/UI otimista e PRAGMAs do SQLite.
+
+**Testes:** 490 testes, todos verdes (linha de base: 478 + 12 novos).
+
+**Conferido na vila pelo usuário em 16/12/2026** (no servidor PythonAnywhere, rodar `collectstatic --noinput` e **Reload** após o `git pull` para servir os novos `navegacao.js` e `navegacao.css`).
+
 ## 2026-12-16 — Correção do zoom no gasto variável e nome de exibição na rotina
 
 **Pedido e decisão do dono:**

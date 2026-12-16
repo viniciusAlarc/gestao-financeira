@@ -2,9 +2,9 @@
 <div>
 {% if perfis %}
 <nav class="seletor-perfil" aria-label="Rotinas">
-  <a href="{% url 'financas:rotina' %}"{% if perfil_visto.pk == request.user.pk %} class="ativo" aria-current="page"{% endif %}>Minhas</a>
+  <a href="{% url 'financas:rotina' %}" hx-get="{% url 'financas:rotina' %}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-push-url="true"{% if perfil_visto.pk == request.user.pk %} class="ativo" aria-current="page"{% endif %}>Minhas</a>
   {% for perfil in perfis %}
-  <a href="{% url 'financas:rotina' %}?perfil={{ perfil.pk }}"{% if perfil_visto.pk == perfil.pk %} class="ativo" aria-current="page"{% endif %}>{{ perfil.nome }}</a>
+  <a href="{% url 'financas:rotina' %}?perfil={{ perfil.pk }}" hx-get="{% url 'financas:rotina' %}?perfil={{ perfil.pk }}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-push-url="true"{% if perfil_visto.pk == perfil.pk %} class="ativo" aria-current="page"{% endif %}>{{ perfil.nome }}</a>
   {% endfor %}
 </nav>
 {% endif %}

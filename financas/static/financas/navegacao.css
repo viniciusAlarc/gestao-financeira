@@ -96,7 +96,12 @@
   }
 }
 
-/* Feedback imediato de toque na navegação e no botão de lançar (2026-12-02). */
+/* Feedback imediato de toque em controles interativos (sem atraso de 300ms no celular). */
+a,
+button,
+summary,
+label,
+input[type="checkbox"],
 .navegacao a,
 .mais summary,
 .ajustes > summary,
@@ -107,13 +112,63 @@
 
 .navegacao a:active,
 .mais summary:active,
-.ajustes > summary:active {
+.ajustes > summary:active,
+.resumo-linha:active,
+.movimento-link:active,
+.mes-seta:active,
+.seletor-perfil a:active {
   background: var(--superficie-suave);
   color: var(--texto);
 }
 
-.lancar-topo:active {
+.lancar-topo:active,
+.botao-primario:active,
+.adicionar-menu > summary:active {
   background: var(--verde-alto);
+  transform: scale(0.985);
+}
+
+.calendario-dia:active,
+.acao:active {
+  transform: scale(0.97);
+}
+
+/* Micro-transição GPU-only na entrada de cada tela (sem mexer em layout). */
+@keyframes pagina-entrar {
+  from {
+    opacity: 0.92;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#conteudo-principal.pagina-entrando {
+  animation: pagina-entrar 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Feedback otimista enquanto o servidor confirma o check em Mês ou Rotina. */
+.previsto.salvando,
+.tarefa.salvando {
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #conteudo-principal.pagina-entrando {
+    animation: none;
+  }
+
+  .lancar-topo:active,
+  .botao-primario:active,
+  .adicionar-menu > summary:active,
+  .calendario-dia:active,
+  .acao:active {
+    transform: none;
+  }
 }
 
 /* Barra discreta de carregamento no topo da tela durante trocas via HTMX.

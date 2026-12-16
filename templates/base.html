@@ -13,13 +13,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="{% static 'financas/app.css' %}?v=2026-12-16a">
   <link rel="stylesheet" href="{% static 'financas/destinacoes.css' %}?v=2026-12-15b">
-  <link rel="stylesheet" href="{% static 'financas/navegacao.css' %}?v=2026-12-15b">
+  <link rel="stylesheet" href="{% static 'financas/navegacao.css' %}?v=2026-12-16b">
   <link rel="stylesheet" href="{% static 'financas/inicio.css' %}?v=2026-12-16a">
   <link rel="stylesheet" href="{% static 'financas/mes.css' %}?v=2026-12-16a">
   <link rel="stylesheet" href="{% static 'financas/lancamentos.css' %}?v=2026-12-15b">
   {% if user.is_authenticated %}
   <script src="{% static 'financas/htmx.min.js' %}?v=2.0.4" defer></script>
-  <script src="{% static 'financas/navegacao.js' %}?v=2026-12-15a" defer></script>
+  <script src="{% static 'financas/navegacao.js' %}?v=2026-12-16b" defer></script>
   {% endif %}
   <script>
     // Fecha o menu suspenso (<details>) quando o clique cai fora dele.
@@ -102,7 +102,7 @@
     </div>
   </header>
 
-  <main class="container{% block classe_main %}{% endblock %}">
+  <main id="conteudo-principal" class="container{% block classe_main %}{% endblock %}">
     {% if messages %}
     <ul class="mensagens" role="status">
       {% for message in messages %}<li class="mensagem mensagem-{{ message.tags }}">{{ message }}</li>{% endfor %}

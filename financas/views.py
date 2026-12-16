@@ -16,12 +16,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.management import call_command
 from django.db import transaction
-from django.db.models import Count, Exists, F, OuterRef, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
@@ -70,10 +71,16 @@ from .models import (
     Tarefa,
     TipoValor,
 )
-from .rotina import calendario_do_mes, perfis_reais
+from .rotina import calendario_do_mes, conclusoes_do_mes, perfis_reais
 from .templatetags.financas_extra import dinheiro
 
 ZERO = Decimal("0.00")
+
+
+def _com_vary_htmx(resposta):
+    """Garante `Vary: HX-Request, HX-Target` quando a mesma URL serve página e parcial."""
+    patch_vary_headers(resposta, ("HX-Request", "HX-Target"))
+    return resposta
 
 
 def _mes_de_valor(valor):
@@ -187,33 +194,47 @@ def inicio(request):
     # ativo (fixo, variável e entrada). Idempotente; só cria o que falta.
     garantir_previstos_do_mes()
 
-    # Saldo do Início: só contas ativas (decisão do dono em 2026-11-29). A conta
-    # desativada continua no histórico, mas não soma no saldo.
+    # Saldo do Início (só contas ativas) + gasto realizado do mês + existência
+    # de movimentos numa única varredura agregada em Movimento.
     saldo_inicial = (
         Conta.objects.filter(ativa=True).aggregate(total=Sum("saldo_inicial"))["total"]
         or ZERO
     )
-    totais = Movimento.objects.filter(cancelado=False, conta__ativa=True).aggregate(
-        receitas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
-        despesas=Sum("valor", filter=Q(tipo=TipoValor.DESPESA)),
+    totais = Movimento.objects.filter(cancelado=False).aggregate(
+        receitas=Sum("valor", filter=Q(conta__ativa=True, tipo=TipoValor.RECEITA)),
+        despesas=Sum("valor", filter=Q(conta__ativa=True, tipo=TipoValor.DESPESA)),
+        gasto_mes=Sum(
+            "valor",
+            filter=Q(
+                tipo=TipoValor.DESPESA,
+                data__gte=mes,
+                data__lt=mes_seguinte,
+                categoria__entra_no_gasto=True,
+            ),
+        ),
+        total_movimentos=Count("id"),
     )
     saldo = saldo_inicial + (totais["receitas"] or ZERO) - (totais["despesas"] or ZERO)
-
-    despesas_do_mes = Movimento.objects.filter(
-        cancelado=False,
-        tipo=TipoValor.DESPESA,
-        data__gte=mes,
-        data__lt=mes_seguinte,
-        categoria__entra_no_gasto=True,
-    )
-    gasto_mes = despesas_do_mes.aggregate(total=Sum("valor"))["total"] or ZERO
+    gasto_mes = totais["gasto_mes"] or ZERO
 
     # Prévia de "para onde foi" (2026-11-28): cinco maiores categorias do mês;
     # o percentual usa o mesmo total do gasto realizado, para a conta fechar.
-    top_categorias = list(
-        despesas_do_mes.values("categoria__nome")
-        .annotate(total=Sum("valor"))
-        .order_by("-total", "categoria__nome")[:5]
+    # Só consulta o banco quando existe gasto no mês.
+    top_categorias = (
+        list(
+            Movimento.objects.filter(
+                cancelado=False,
+                tipo=TipoValor.DESPESA,
+                data__gte=mes,
+                data__lt=mes_seguinte,
+                categoria__entra_no_gasto=True,
+            )
+            .values("categoria__nome")
+            .annotate(total=Sum("valor"))
+            .order_by("-total", "categoria__nome")[:5]
+        )
+        if gasto_mes
+        else []
     )
     for item in top_categorias:
         item["percentual"] = (
@@ -266,13 +287,10 @@ def inicio(request):
     # Estado vazio (2026-11-28): o cartão de primeiros passos só aparece quando
     # não há lançamento nem conta prevista.
     tem_dados = bool(
-        gasto_mes
+        totais["total_movimentos"]
         or entradas_planejadas
         or compromissos_planejados
         or destinacoes_planejadas
-        or totais["receitas"]
-        or totais["despesas"]
-        or Movimento.objects.filter(cancelado=False).exists()
         or Previsto.objects.exists()
     )
 
@@ -312,10 +330,17 @@ def lancamentos(request):
     hoje = timezone.localdate()
     mes = _mes_da_querystring(request)
     conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
-    tem_categoria_ativa = Categoria.objects.filter(ativa=True).exists()
+    categorias_ativas = list(Categoria.objects.filter(ativa=True))
+    tem_categoria_ativa = bool(categorias_ativas)
     pode_lancar = conta_padrao is not None and tem_categoria_ativa
 
-    form = MovimentoRapidoForm(request.POST or None) if pode_lancar else None
+    form = (
+        MovimentoRapidoForm(
+            request.POST or None, categorias_prontas=categorias_ativas
+        )
+        if pode_lancar
+        else None
+    )
     mostrar_form = bool(request.GET.get("novo")) or request.method == "POST"
 
     if request.method == "POST" and form is not None and form.is_valid():
@@ -336,7 +361,7 @@ def lancamentos(request):
         Movimento.objects.filter(
             cancelado=False, data__gte=mes, data__lt=mes_seguinte
         )
-        .select_related("categoria", "conta", "previsto", "criado_por")
+        .select_related("categoria", "criado_por")
         .order_by("-data", "-id")
     )
     total_despesas = sum(
@@ -508,132 +533,104 @@ def desfazer_movimento(request, pk):
     return redirect(destino)
 
 
-@login_required
-def previstos(request):
-    """Fase 4: gastos fixos mensais e os previstos do mês, em lista única.
+def _eh_htmx_painel_mes(request):
+    """Requisição HTMX direcionada ao painel do mês (não navegação hx-boost)."""
+    return (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") == "painel-mes"
+    )
 
-    Decisão de 2026-11-08: o previsto nasce de um cadastro fixo e cada mês gera
-    a instância daquele mês; o avulso continua como opção secundária.
 
-    Decisão do dono de 2026-11-22: a tela mostra uma lista única do mês, com a
-    navegação de mês de Lançamentos e Relatório. O check grava `ignorado` e a
-    tela chama esse estado de "Pago" (2026-11-20): o app não faz transação e
-    quem lança o gasto real é a importação. Marcar não cria `Movimento`; a
-    rota `pagar_previsto` continua existindo para pagamento manual fora da tela.
-    A entrada fixa (2026-11-22) entra como previsto de receita na mesma lista;
-    ela não soma no gasto do mês nem no previsto em aberto de despesas.
+def _contexto_mes(
+    request,
+    mes,
+    *,
+    form_aberto="",
+    forms_prontos=None,
+    aviso_painel=None,
+    parcial=False,
+):
+    """Monta o contexto da tela/painel Mês em uma consulta única de previstos.
 
-    Decisão do dono de 2026-11-26: a aba passa a se chamar "Mês" e ganha o
-    bloco de destinações. A destinação não tem vencimento nem check; o gasto é
-    a soma dos lançamentos da categoria no mês, sem os pagamentos de compromisso.
+    Quando `parcial=True` (trocas HTMX do `#painel-mes` sem formulário aberto),
+    pula a instanciação dos quatro ModelForms e o agregado de `total_fixos`,
+    mantendo o tempo de resposta mínimo.
     """
-    garantir_previstos_do_mes()
-    mes = _mes_da_querystring(request)
     hoje = timezone.localdate()
     conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
-    tem_categoria_despesa_ativa = Categoria.objects.filter(
-        ativa=True, tipo=TipoValor.DESPESA
-    ).exists()
-    tem_categoria_receita_ativa = Categoria.objects.filter(
-        ativa=True, tipo=TipoValor.RECEITA
-    ).exists()
-    pode_criar = conta_padrao is not None and tem_categoria_despesa_ativa
-    pode_criar_entrada = conta_padrao is not None and tem_categoria_receita_ativa
 
-    form_fixo = GastoFixoForm(prefix="fixo") if pode_criar else None
-    form_variavel = GastoVariavelForm(prefix="variavel") if pode_criar else None
-    form = PrevistoForm() if pode_criar else None
-    form_entrada = EntradaFixaForm(prefix="entrada") if pode_criar_entrada else None
-    # O "+ Adicionar" da tela escolhe um formulário por `?novo=...` (F3, 2026-11-28).
-    form_aberto = request.GET.get("novo", "").strip()
+    if parcial and not form_aberto:
+        tipos_ativos = set(
+            Categoria.objects.filter(ativa=True)
+            .values_list("tipo", flat=True)
+            .distinct()
+        )
+        tem_categoria_despesa_ativa = TipoValor.DESPESA in tipos_ativos
+        tem_categoria_receita_ativa = TipoValor.RECEITA in tipos_ativos
+        pode_criar = conta_padrao is not None and tem_categoria_despesa_ativa
+        pode_criar_entrada = (
+            conta_padrao is not None and tem_categoria_receita_ativa
+        )
+        form = form_fixo = form_variavel = form_entrada = None
+        total_fixos = ZERO
+    else:
+        categorias_ativas = list(Categoria.objects.filter(ativa=True))
+        categorias_despesa = [
+            cat for cat in categorias_ativas if cat.tipo == TipoValor.DESPESA
+        ]
+        categorias_receita = [
+            cat for cat in categorias_ativas if cat.tipo == TipoValor.RECEITA
+        ]
+        tem_categoria_despesa_ativa = bool(categorias_despesa)
+        tem_categoria_receita_ativa = bool(categorias_receita)
+        pode_criar = conta_padrao is not None and tem_categoria_despesa_ativa
+        pode_criar_entrada = (
+            conta_padrao is not None and tem_categoria_receita_ativa
+        )
+        forms_prontos = forms_prontos or {}
+        form_fixo = forms_prontos.get("form_fixo") or (
+            GastoFixoForm(prefix="fixo", categorias_prontas=categorias_despesa)
+            if pode_criar
+            else None
+        )
+        form_variavel = forms_prontos.get("form_variavel") or (
+            GastoVariavelForm(
+                prefix="variavel", categorias_prontas=categorias_despesa
+            )
+            if pode_criar
+            else None
+        )
+        form = forms_prontos.get("form") or (
+            PrevistoForm(categorias_prontas=categorias_despesa)
+            if pode_criar
+            else None
+        )
+        form_entrada = forms_prontos.get("form_entrada") or (
+            EntradaFixaForm(
+                prefix="entrada", categorias_prontas=categorias_receita
+            )
+            if pode_criar_entrada
+            else None
+        )
+        total_fixos = (
+            GastoFixo.objects.filter(ativo=True).aggregate(total=Sum("valor"))[
+                "total"
+            ]
+            or ZERO
+        )
 
-    if request.method == "POST":
-        enviou_fixo = "fixo-dia_vencimento" in request.POST or "fixo-descricao" in request.POST
-        enviou_variavel = "variavel-descricao" in request.POST
-        enviou_entrada = "entrada-dia_recebimento" in request.POST
-        if enviou_fixo:
-            form_aberto = "fixo"
-        elif enviou_variavel:
-            form_aberto = "variavel"
-        elif enviou_entrada:
-            form_aberto = "entrada"
-        else:
-            form_aberto = "avulso"
-        if enviou_fixo and pode_criar:
-            form_fixo = GastoFixoForm(request.POST, prefix="fixo")
-            if form_fixo.is_valid():
-                gasto = form_fixo.save(commit=False)
-                gasto.natureza = NaturezaGasto.FIXO
-                gasto.conta = conta_padrao
-                gasto.save()
-                garantir_previstos_do_mes()
-                messages.success(
-                    request,
-                    f"Gasto fixo: {gasto.descricao} · "
-                    f"todo dia {gasto.dia_vencimento}",
-                )
-                return redirect("financas:previstos")
-        elif enviou_variavel and pode_criar:
-            form_variavel = GastoVariavelForm(request.POST, prefix="variavel")
-            if form_variavel.is_valid():
-                gasto = form_variavel.save(commit=False)
-                gasto.natureza = NaturezaGasto.VARIAVEL
-                gasto.conta = conta_padrao
-                gasto.save()
-                garantir_previstos_do_mes()
-                detalhe_dia = (
-                    f" · todo dia {gasto.dia_vencimento}"
-                    if gasto.dia_vencimento
-                    else ""
-                )
-                messages.success(
-                    request,
-                    f"Gasto variável: {gasto.descricao} · "
-                    f"{dinheiro(gasto.valor)} estimado{detalhe_dia}",
-                )
-                return redirect("financas:previstos")
-        elif enviou_entrada and pode_criar_entrada:
-            form_entrada = EntradaFixaForm(request.POST, prefix="entrada")
-            if form_entrada.is_valid():
-                entrada = form_entrada.save(commit=False)
-                entrada.conta = conta_padrao
-                entrada.save()
-                garantir_previstos_do_mes()
-                messages.success(
-                    request,
-                    f"Entrada fixa: {entrada.descricao} · "
-                    f"todo dia {entrada.dia_recebimento}",
-                )
-                return redirect("financas:previstos")
-        elif pode_criar:
-            form = PrevistoForm(request.POST)
-            if form.is_valid():
-                previsto = form.save(commit=False)
-                previsto.tipo = TipoValor.DESPESA
-                previsto.natureza = NaturezaGasto.FIXO
-                previsto.conta = conta_padrao
-                previsto.status = Previsto.Status.ABERTO
-                previsto.save()
-                messages.success(
-                    request,
-                    f"Gasto fixo avulso: {previsto.descricao} · {dinheiro(previsto.valor)}",
-                )
-                return redirect("financas:previstos")
-
-    # Quanto os fixos/variáveis ativos custam por mês (2026-11-08 / 2026-12-15).
-    total_fixos = (
-        GastoFixo.objects.filter(ativo=True).aggregate(total=Sum("valor"))["total"]
-        or ZERO
-    )
-    # Lista única do mês: o aberto e o "Pago" (status `ignorado`) juntos, com
-    # itens com vencimento primeiro e sem data ao final.
-    previstos_do_mes = (
+    # Uma única consulta traz todos os previstos do mês (lista + totais).
+    todos_do_mes = list(
         _previstos_do_mes(mes)
-        .filter(status__in=[Previsto.Status.ABERTO, Previsto.Status.IGNORADO])
-        .select_related("categoria", "conta", "fixo", "entrada_fixa")
+        .select_related("categoria", "fixo", "entrada_fixa")
         .order_by(F("vencimento").asc(nulls_last=True), "id")
     )
-    lista_previstos = list(previstos_do_mes)
+    lista_previstos = [
+        previsto
+        for previsto in todos_do_mes
+        if previsto.status in (Previsto.Status.ABERTO, Previsto.Status.IGNORADO)
+    ]
+
     abertas = [
         previsto
         for previsto in lista_previstos
@@ -658,26 +655,32 @@ def previstos(request):
         for previsto in lista_previstos
         if previsto.tipo == TipoValor.RECEITA
     ]
-    # Totais do mês usados no cabeçalho e no rodapé "Livre no mês" (F3 / 2026-12-15).
-    totais_planejados = _previstos_do_mes(mes).aggregate(
-        entradas=Sum("valor", filter=Q(tipo=TipoValor.RECEITA)),
-        compromissos=Sum(
-            "valor",
-            filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.FIXO),
-        ),
-        variaveis=Sum(
-            Coalesce("valor_pago", "valor"),
-            filter=Q(tipo=TipoValor.DESPESA, natureza=NaturezaGasto.VARIAVEL),
-        ),
+
+    entradas_planejadas_mes = sum(
+        (p.valor for p in todos_do_mes if p.tipo == TipoValor.RECEITA),
+        ZERO,
     )
-    entradas_planejadas_mes = totais_planejados["entradas"] or ZERO
-    compromissos_planejados_mes = totais_planejados["compromissos"] or ZERO
-    variaveis_planejados_mes = totais_planejados["variaveis"] or ZERO
+    compromissos_planejados_mes = sum(
+        (
+            p.valor
+            for p in todos_do_mes
+            if p.tipo == TipoValor.DESPESA and p.natureza == NaturezaGasto.FIXO
+        ),
+        ZERO,
+    )
+    variaveis_planejados_mes = sum(
+        (
+            p.valor_pago if p.valor_pago is not None else p.valor
+            for p in todos_do_mes
+            if p.tipo == TipoValor.DESPESA
+            and p.natureza == NaturezaGasto.VARIAVEL
+        ),
+        ZERO,
+    )
     total_previstos_despesa_mes = (
         compromissos_planejados_mes + variaveis_planejados_mes
     )
-    # Agrupamento por urgência (F3 / 2026-12-15): atrasadas, esta semana,
-    # mais tarde, sem data (variáveis sem dia fixo) e pagas.
+
     grupos_despesa = [
         {"chave": "atrasadas", "titulo": "Atrasadas", "itens": []},
         {"chave": "semana", "titulo": "Esta semana", "itens": []},
@@ -699,6 +702,7 @@ def previstos(request):
         else:
             chave = "mais_tarde"
         mapa_grupos[chave]["itens"].append(previsto)
+
     entradas_abertas = [
         previsto
         for previsto in previstos_receita
@@ -712,40 +716,190 @@ def previstos(request):
         - variaveis_planejados_mes
     )
 
-    return render(
-        request,
-        "previstos.html",
-        {
-            "form": form,
-            "form_fixo": form_fixo,
-            "form_variavel": form_variavel,
-            "form_entrada": form_entrada,
-            "form_aberto": form_aberto,
-            "total_fixos": total_fixos,
-            "previstos": previstos_do_mes,
-            "total_aberto": total_aberto,
-            "qtd_aberta": qtd_aberta,
-            "qtd_paga": qtd_paga,
-            "previstos_despesa": previstos_despesa,
-            "previstos_receita": previstos_receita,
-            "grupos_despesa": grupos_despesa,
-            "entradas_planejadas_mes": entradas_planejadas_mes,
-            "compromissos_planejados_mes": compromissos_planejados_mes,
-            "variaveis_planejados_mes": variaveis_planejados_mes,
-            "total_previstos_despesa_mes": total_previstos_despesa_mes,
-            "total_destinacoes": variaveis_planejados_mes,
-            "livre": livre,
-            "total_a_receber": total_a_receber,
-            "qtd_a_receber": qtd_a_receber,
-            "hoje": hoje,
-            "conta_padrao": conta_padrao,
-            "tem_categoria_despesa_ativa": tem_categoria_despesa_ativa,
-            "tem_categoria_receita_ativa": tem_categoria_receita_ativa,
-            "mes_atual": mes,
-            "mes_anterior": _mes_anterior(mes),
-            "mes_seguinte": _mes_seguinte(mes),
-        },
+    previstos_qs = (
+        _previstos_do_mes(mes)
+        .filter(status__in=[Previsto.Status.ABERTO, Previsto.Status.IGNORADO])
+        .order_by(F("vencimento").asc(nulls_last=True), "id")
     )
+
+    return {
+        "form": form,
+        "form_fixo": form_fixo,
+        "form_variavel": form_variavel,
+        "form_entrada": form_entrada,
+        "form_aberto": form_aberto,
+        "pode_criar": pode_criar,
+        "pode_criar_entrada": pode_criar_entrada,
+        "aviso_painel": aviso_painel,
+        "total_fixos": total_fixos,
+        "previstos": previstos_qs,
+        "total_aberto": total_aberto,
+        "qtd_aberta": qtd_aberta,
+        "qtd_paga": qtd_paga,
+        "previstos_despesa": previstos_despesa,
+        "previstos_receita": previstos_receita,
+        "grupos_despesa": grupos_despesa,
+        "entradas_planejadas_mes": entradas_planejadas_mes,
+        "compromissos_planejados_mes": compromissos_planejados_mes,
+        "variaveis_planejados_mes": variaveis_planejados_mes,
+        "total_previstos_despesa_mes": total_previstos_despesa_mes,
+        "total_destinacoes": variaveis_planejados_mes,
+        "livre": livre,
+        "total_a_receber": total_a_receber,
+        "qtd_a_receber": qtd_a_receber,
+        "hoje": hoje,
+        "conta_padrao": conta_padrao,
+        "tem_categoria_despesa_ativa": tem_categoria_despesa_ativa,
+        "tem_categoria_receita_ativa": tem_categoria_receita_ativa,
+        "mes_atual": mes,
+        "mes_anterior": _mes_anterior(mes),
+        "mes_seguinte": _mes_seguinte(mes),
+    }
+
+
+@login_required
+def previstos(request):
+    """Fase 4: gastos fixos mensais e os previstos do mês, em lista única.
+
+    Decisão de 2026-11-08: o previsto nasce de um cadastro fixo e cada mês gera
+    a instância daquele mês; o avulso continua como opção secundária.
+
+    Decisão do dono de 2026-11-22: a tela mostra uma lista única do mês, com a
+    navegação de mês de Lançamentos e Relatório. O check grava `ignorado` e a
+    tela chama esse estado de "Pago" (2026-11-20): o app não faz transação e
+    quem lança o gasto real é a importação. Marcar não cria `Movimento`; a
+    rota `pagar_previsto` continua existindo para pagamento manual fora da tela.
+    A entrada fixa (2026-11-22) entra como previsto de receita na mesma lista;
+    ela não soma no gasto do mês nem no previsto em aberto de despesas.
+
+    Decisão do dono de 2026-11-26: a aba passa a se chamar "Mês" e ganha o
+    bloco de destinações. A destinação não tem vencimento nem check; o gasto é
+    a soma dos lançamentos da categoria no mês, sem os pagamentos de compromisso.
+    """
+    garantir_previstos_do_mes()
+    mes = _mes_da_querystring(request)
+    form_aberto = request.GET.get("novo", "").strip()
+    forms_prontos = {}
+
+    if request.method == "POST":
+        conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
+        categorias_ativas = list(Categoria.objects.filter(ativa=True))
+        categorias_despesa = [
+            cat for cat in categorias_ativas if cat.tipo == TipoValor.DESPESA
+        ]
+        categorias_receita = [
+            cat for cat in categorias_ativas if cat.tipo == TipoValor.RECEITA
+        ]
+        pode_criar = conta_padrao is not None and bool(categorias_despesa)
+        pode_criar_entrada = conta_padrao is not None and bool(
+            categorias_receita
+        )
+
+        enviou_fixo = (
+            "fixo-dia_vencimento" in request.POST
+            or "fixo-descricao" in request.POST
+        )
+        enviou_variavel = "variavel-descricao" in request.POST
+        enviou_entrada = "entrada-dia_recebimento" in request.POST
+        if enviou_fixo:
+            form_aberto = "fixo"
+        elif enviou_variavel:
+            form_aberto = "variavel"
+        elif enviou_entrada:
+            form_aberto = "entrada"
+        else:
+            form_aberto = "avulso"
+
+        if enviou_fixo and pode_criar:
+            form_fixo = GastoFixoForm(
+                request.POST,
+                prefix="fixo",
+                categorias_prontas=categorias_despesa,
+            )
+            forms_prontos["form_fixo"] = form_fixo
+            if form_fixo.is_valid():
+                gasto = form_fixo.save(commit=False)
+                gasto.natureza = NaturezaGasto.FIXO
+                gasto.conta = conta_padrao
+                gasto.save()
+                garantir_previstos_do_mes()
+                messages.success(
+                    request,
+                    f"Gasto fixo: {gasto.descricao} · "
+                    f"todo dia {gasto.dia_vencimento}",
+                )
+                return redirect("financas:previstos")
+        elif enviou_variavel and pode_criar:
+            form_variavel = GastoVariavelForm(
+                request.POST,
+                prefix="variavel",
+                categorias_prontas=categorias_despesa,
+            )
+            forms_prontos["form_variavel"] = form_variavel
+            if form_variavel.is_valid():
+                gasto = form_variavel.save(commit=False)
+                gasto.natureza = NaturezaGasto.VARIAVEL
+                gasto.conta = conta_padrao
+                gasto.save()
+                garantir_previstos_do_mes()
+                detalhe_dia = (
+                    f" · todo dia {gasto.dia_vencimento}"
+                    if gasto.dia_vencimento
+                    else ""
+                )
+                messages.success(
+                    request,
+                    f"Gasto variável: {gasto.descricao} · "
+                    f"{dinheiro(gasto.valor)} estimado{detalhe_dia}",
+                )
+                return redirect("financas:previstos")
+        elif enviou_entrada and pode_criar_entrada:
+            form_entrada = EntradaFixaForm(
+                request.POST,
+                prefix="entrada",
+                categorias_prontas=categorias_receita,
+            )
+            forms_prontos["form_entrada"] = form_entrada
+            if form_entrada.is_valid():
+                entrada = form_entrada.save(commit=False)
+                entrada.conta = conta_padrao
+                entrada.save()
+                garantir_previstos_do_mes()
+                messages.success(
+                    request,
+                    f"Entrada fixa: {entrada.descricao} · "
+                    f"todo dia {entrada.dia_recebimento}",
+                )
+                return redirect("financas:previstos")
+        elif pode_criar:
+            form = PrevistoForm(
+                request.POST, categorias_prontas=categorias_despesa
+            )
+            forms_prontos["form"] = form
+            if form.is_valid():
+                previsto = form.save(commit=False)
+                previsto.tipo = TipoValor.DESPESA
+                previsto.natureza = NaturezaGasto.FIXO
+                previsto.conta = conta_padrao
+                previsto.status = Previsto.Status.ABERTO
+                previsto.save()
+                messages.success(
+                    request,
+                    f"Gasto fixo avulso: {previsto.descricao} · {dinheiro(previsto.valor)}",
+                )
+                return redirect("financas:previstos")
+
+    parcial = _eh_htmx_painel_mes(request)
+    contexto = _contexto_mes(
+        request,
+        mes,
+        form_aberto=form_aberto,
+        forms_prontos=forms_prontos,
+        parcial=parcial,
+    )
+    if parcial:
+        return _com_vary_htmx(render(request, "_painel_mes.html", contexto))
+    return _com_vary_htmx(render(request, "previstos.html", contexto))
 
 
 @login_required
@@ -1103,42 +1257,60 @@ def ignorar_previsto(request, pk):
     Par simétrico de `reabrir_previsto` (G10) e idempotente.
     """
     previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
+    htmx_painel = _eh_htmx_painel_mes(request)
+    aviso_painel = None
+
     if previsto.status == Previsto.Status.IGNORADO:
-        if previsto.tipo == TipoValor.RECEITA:
-            messages.info(request, "Esta entrada já está recebida.")
-        else:
-            messages.info(request, "Este gasto previsto já está pago.")
+        if not htmx_painel:
+            if previsto.tipo == TipoValor.RECEITA:
+                messages.info(request, "Esta entrada já está recebida.")
+            else:
+                messages.info(request, "Este gasto previsto já está pago.")
     elif previsto.status != Previsto.Status.ABERTO:
-        messages.error(request, "Só um item em aberto pode ser resolvido.")
+        erro = "Só um item em aberto pode ser resolvido."
+        if htmx_painel:
+            aviso_painel = {"tipo": "error", "texto": erro}
+        else:
+            messages.error(request, erro)
     elif previsto.tipo == TipoValor.DESPESA and previsto.eh_variavel:
         form_valor = ValorPagoForm(request.POST)
         if not form_valor.is_valid():
-            messages.error(
-                request,
-                f"Informe um valor válido para marcar {previsto.descricao} como pago.",
-            )
+            erro = f"Informe um valor válido para marcar {previsto.descricao} como pago."
+            if htmx_painel:
+                aviso_painel = {"tipo": "error", "texto": erro}
+            else:
+                messages.error(request, erro)
         else:
             previsto.valor_pago = form_valor.cleaned_data["valor_pago"]
             previsto.status = Previsto.Status.IGNORADO
             previsto.save(update_fields=["status", "valor_pago"])
-            messages.success(
-                request,
-                f"Pago: {previsto.descricao} · {dinheiro(previsto.valor_pago)}",
-            )
+            if not htmx_painel:
+                messages.success(
+                    request,
+                    f"Pago: {previsto.descricao} · {dinheiro(previsto.valor_pago)}",
+                )
     else:
         previsto.status = Previsto.Status.IGNORADO
         previsto.save(update_fields=["status"])
-        if previsto.tipo == TipoValor.RECEITA:
-            messages.success(
-                request,
-                f"Recebido: {previsto.descricao} · {dinheiro(previsto.valor)}",
-            )
-        else:
-            messages.success(
-                request,
-                f"Pago: {previsto.descricao} · {dinheiro(previsto.valor)}",
-            )
-    return redirect(_url_do_mes("financas:previstos", _mes_do_previsto(previsto)))
+        if not htmx_painel:
+            if previsto.tipo == TipoValor.RECEITA:
+                messages.success(
+                    request,
+                    f"Recebido: {previsto.descricao} · {dinheiro(previsto.valor)}",
+                )
+            else:
+                messages.success(
+                    request,
+                    f"Pago: {previsto.descricao} · {dinheiro(previsto.valor)}",
+                )
+
+    mes = _mes_do_previsto(previsto)
+    if htmx_painel:
+        contexto = _contexto_mes(
+            request, mes, aviso_painel=aviso_painel, parcial=True
+        )
+        return _com_vary_htmx(render(request, "_painel_mes.html", contexto))
+    return redirect(_url_do_mes("financas:previstos", mes))
 
 
 @login_required
@@ -1147,23 +1319,38 @@ def ignorar_previsto(request, pk):
 def reabrir_previsto(request, pk):
     """Desfaz a resolução de um previsto, devolvendo-o para aberto (limpa `valor_pago`)."""
     previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
+    htmx_painel = _eh_htmx_painel_mes(request)
+    aviso_painel = None
+
     if previsto.status == Previsto.Status.ABERTO:
-        messages.info(request, "Este item já está em aberto.")
+        if not htmx_painel:
+            messages.info(request, "Este item já está em aberto.")
     elif previsto.status != Previsto.Status.IGNORADO:
-        messages.error(
-            request,
+        erro = (
             "Só um item resolvido pode ser desfeito. Para desfazer um pagamento, "
-            "use o desfazer do lançamento.",
+            "use o desfazer do lançamento."
         )
+        if htmx_painel:
+            aviso_painel = {"tipo": "error", "texto": erro}
+        else:
+            messages.error(request, erro)
     else:
         previsto.status = Previsto.Status.ABERTO
         previsto.valor_pago = None
         previsto.save(update_fields=["status", "valor_pago"])
-        messages.success(
-            request,
-            f"De volta aos abertos: {previsto.descricao} · {dinheiro(previsto.valor)}",
+        if not htmx_painel:
+            messages.success(
+                request,
+                f"De volta aos abertos: {previsto.descricao} · {dinheiro(previsto.valor)}",
+            )
+
+    mes = _mes_do_previsto(previsto)
+    if htmx_painel:
+        contexto = _contexto_mes(
+            request, mes, aviso_painel=aviso_painel, parcial=True
         )
-    return redirect(_url_do_mes("financas:previstos", _mes_do_previsto(previsto)))
+        return _com_vary_htmx(render(request, "_painel_mes.html", contexto))
+    return redirect(_url_do_mes("financas:previstos", mes))
 
 
 @login_required
@@ -1239,13 +1426,19 @@ def _nome_de_perfil(usuario):
     return usuario.get_full_name() or usuario.get_username()
 
 
-def _tarefa_gerenciavel(pk, travar=False):
+def _tarefa_gerenciavel(pk, travar=False, perfis=None):
     """Tarefa de um perfil real; a de usuário técnico responde 404 (G9).
 
     `travar` pede `select_for_update` nas ações de check, que são atômicas.
     """
-    consulta = Tarefa.objects.select_for_update() if travar else Tarefa.objects
-    return get_object_or_404(consulta, pk=pk, dono__in=perfis_reais())
+    if perfis is None:
+        perfis = perfis_reais()
+    consulta = (
+        Tarefa.objects.select_related("dono").select_for_update()
+        if travar
+        else Tarefa.objects.select_related("dono")
+    )
+    return get_object_or_404(consulta, pk=pk, dono__in=perfis)
 
 
 def _eh_htmx_painel_rotina(request):
@@ -1256,10 +1449,18 @@ def _eh_htmx_painel_rotina(request):
     )
 
 
-def _contexto_rotina(request, dono, dia_pedido=None, mes_atual=None, form=None):
+def _contexto_rotina(
+    request,
+    dono,
+    dia_pedido=None,
+    mes_atual=None,
+    form=None,
+    perfis_visiveis=None,
+):
     """Monta o contexto completo da tela/painel de rotina para a data escolhida."""
     hoje = timezone.localdate()
-    perfis_visiveis = perfis_reais()
+    if perfis_visiveis is None:
+        perfis_visiveis = perfis_reais()
     perfis = [
         {"pk": pessoa.pk, "nome": _nome_de_perfil(pessoa)}
         for pessoa in perfis_visiveis
@@ -1280,16 +1481,26 @@ def _contexto_rotina(request, dono, dia_pedido=None, mes_atual=None, form=None):
         )
 
     todas = list(
-        Tarefa.objects.filter(dono=dono)
-        .annotate(
-            concluida_no_dia=Exists(
-                ConclusaoTarefa.objects.filter(
-                    tarefa=OuterRef("pk"), data=dia_selecionado
-                )
-            )
+        Tarefa.objects.filter(dono=dono).order_by(
+            F("horario").asc(nulls_last=True), "id"
         )
-        .order_by(F("horario").asc(nulls_last=True), "id")
     )
+    conclusoes_mes = conclusoes_do_mes(dono, mes_atual)
+    if (
+        dia_selecionado.year == mes_atual.year
+        and dia_selecionado.month == mes_atual.month
+    ):
+        concluidas_no_dia = conclusoes_mes.get(dia_selecionado, set())
+    else:
+        concluidas_no_dia = set(
+            ConclusaoTarefa.objects.filter(
+                tarefa__dono=dono, data=dia_selecionado
+            ).values_list("tarefa_id", flat=True)
+        )
+
+    for tarefa in todas:
+        tarefa.concluida_no_dia = tarefa.pk in concluidas_no_dia
+
     # Na data selecionada entram apenas as tarefas que já existiam naquele dia
     # e valem naquele dia da semana; as demais ficam em "Outros dias" para
     # preservar o acesso ao Editar.
@@ -1312,7 +1523,9 @@ def _contexto_rotina(request, dono, dia_pedido=None, mes_atual=None, form=None):
     outras_tarefas = [tarefa for tarefa in todas if tarefa.pk not in ids_no_dia]
     concluidas = sum(1 for tarefa in tarefas if tarefa.concluida_no_dia)
 
-    semanas = calendario_do_mes(dono, mes_atual, tarefas=todas)
+    semanas = calendario_do_mes(
+        dono, mes_atual, tarefas=todas, conclusoes=conclusoes_mes
+    )
     for semana in semanas:
         for dia in semana:
             if dia is None:
@@ -1414,11 +1627,15 @@ def rotina(request):
 
     dia_pedido = _data_da_querystring(request)
     contexto = _contexto_rotina(
-        request, dono, dia_pedido=dia_pedido, form=form
+        request,
+        dono,
+        dia_pedido=dia_pedido,
+        form=form,
+        perfis_visiveis=perfis_visiveis,
     )
     if _eh_htmx_painel_rotina(request):
-        return render(request, "_painel_rotina.html", contexto)
-    return render(request, "rotina.html", contexto)
+        return _com_vary_htmx(render(request, "_painel_rotina.html", contexto))
+    return _com_vary_htmx(render(request, "rotina.html", contexto))
 
 
 @login_required
@@ -1465,7 +1682,8 @@ def _data_do_post_rotina(request):
 @transaction.atomic
 def concluir_tarefa(request, pk):
     """Marca a tarefa de um perfil real como concluída hoje ou num dia anterior (idempotente)."""
-    tarefa = _tarefa_gerenciavel(pk, travar=True)
+    perfis_visiveis = perfis_reais()
+    tarefa = _tarefa_gerenciavel(pk, travar=True, perfis=perfis_visiveis)
     hoje = timezone.localdate()
     data, veio_dia = _data_do_post_rotina(request)
     if data is None:
@@ -1489,8 +1707,9 @@ def concluir_tarefa(request, pk):
             tarefa.dono,
             dia_pedido=None if data == hoje else data,
             mes_atual=data.replace(day=1),
+            perfis_visiveis=perfis_visiveis,
         )
-        return render(request, "_painel_rotina.html", contexto)
+        return _com_vary_htmx(render(request, "_painel_rotina.html", contexto))
 
     if data == hoje:
         if criada:
@@ -1516,7 +1735,8 @@ def concluir_tarefa(request, pk):
 @transaction.atomic
 def desfazer_conclusao_tarefa(request, pk):
     """Desmarca a tarefa de hoje ou de um dia anterior, preservando os demais dias (idempotente)."""
-    tarefa = _tarefa_gerenciavel(pk, travar=True)
+    perfis_visiveis = perfis_reais()
+    tarefa = _tarefa_gerenciavel(pk, travar=True, perfis=perfis_visiveis)
     hoje = timezone.localdate()
     data, veio_dia = _data_do_post_rotina(request)
     if data is None:
@@ -1541,8 +1761,9 @@ def desfazer_conclusao_tarefa(request, pk):
             tarefa.dono,
             dia_pedido=None if data == hoje else data,
             mes_atual=data.replace(day=1),
+            perfis_visiveis=perfis_visiveis,
         )
-        return render(request, "_painel_rotina.html", contexto)
+        return _com_vary_htmx(render(request, "_painel_rotina.html", contexto))
 
     if data == hoje:
         if apagadas:
@@ -1757,4 +1978,16 @@ def muse_financial_summary(request):
 
     resposta = JsonResponse(montar_resumo_financeiro(mes=mes, section=section))
     resposta["Cache-Control"] = "no-store"
+    return resposta
+
+
+@require_GET
+def service_worker(request):
+    """Service Worker do PWA na raiz (`/`), fazendo cache só de estáticos."""
+    resposta = render(
+        request,
+        "sw.js",
+        content_type="application/javascript; charset=utf-8",
+    )
+    resposta["Cache-Control"] = "no-cache"
     return resposta

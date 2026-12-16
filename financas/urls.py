@@ -126,4 +126,5 @@ urlpatterns = [
         name="login",
     ),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("sw.js", views.service_worker, name="service_worker"),
 ]

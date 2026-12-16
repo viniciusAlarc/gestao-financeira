@@ -88,6 +88,12 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        # Reaproveita a conexão SQLite entre requisições no worker WSGI,
+        # evitando abrir/fechar o arquivo do banco a cada página.
+        "CONN_MAX_AGE": 60,
+        "OPTIONS": {
+            "timeout": 20,
+        },
     }
 }
 

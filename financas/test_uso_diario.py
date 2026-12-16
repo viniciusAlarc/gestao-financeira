@@ -605,7 +605,11 @@ class IgnorarPrevistoTests(BaseUsoDiario):
         self.assertContains(resposta, "Aluguel")
         self.assertContains(
             resposta,
-            f'id="pago-{previsto.pk}" onchange="this.form.submit()" checked',
+            f'id="pago-{previsto.pk}" checked',
+        )
+        self.assertContains(
+            resposta,
+            f'hx-post="{reverse("financas:reabrir_previsto", args=[previsto.pk])}"',
         )
         inicio = self.client.get(reverse("financas:inicio"))
         self.assertEqual(inicio.context["previsto_aberto"], Decimal("0.00"))
