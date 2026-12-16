@@ -37,7 +37,7 @@
 | ID    | Dono | Item        | Aberto em |
 | ----- | ---- | ----------- | --------- |
 | P2-22 | 🖥️ | Aplicar as migrations `0012_tarefa_horario` e `0013_gasto_variavel_previsto` no servidor após o deploy (já aplicadas no PC) | 2026-12-08 |
-| P2-23 | 👤 | Conectar os dois bancos (Vinícius e Kethlen) em contas separadas no Meu Pluggy, preencher `PLUGGY_CONEXOES` no `.env` (PC e servidor), testar `importar_pluggy --dry-run` e validar o botão "Atualizar agora" após o deploy | 2026-12-14 |
+| P2-23 | 👤 | Conectar os dois bancos (Vinícius e Kethlen) em contas separadas no Meu Pluggy, preencher `PLUGGY_CONEXOES` no `.env` (PC e servidor), testar `importar_pluggy --dry-run` e validar a importação automática após o deploy | 2026-12-14 |
 | P2-24 | 👤 | Publicar o endpoint `GET /api/muse/financial-summary/` no PythonAnywhere, gerar e colocar `MUSE_TOKEN` no `.env` do servidor e configurar o conector + agendamento semanal no Muse | 2026-12-15 |
 
 ## P3 — Médio

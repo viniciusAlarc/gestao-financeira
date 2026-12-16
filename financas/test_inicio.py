@@ -88,6 +88,13 @@ class SaldoContasAtivasTests(BaseInicio):
 
         self.assertEqual(self.abrir().context["saldo"], Decimal("80.00"))
 
+    def test_saldo_sem_botao_atualizar_agora(self):
+        """Pedido do dono em 2026-12-16: a Pluggy atualiza sozinha; o botão saiu do Início."""
+        resposta = self.abrir()
+
+        self.assertNotContains(resposta, "Atualizar agora")
+        self.assertNotContains(resposta, reverse("financas:atualizar_pluggy"))
+
 
 class ContaDoLivreTests(BaseInicio):
     def test_livre_mostra_entradas_menos_fixos_menos_variaveis(self):

@@ -183,7 +183,7 @@ E **Reload** na aba Web. O PythonAnywhere não recarrega sozinho.
 A Pluggy não exige certificado de cliente e `api.pluggy.ai` está na allowlist gratuita do
 PythonAnywhere, então o próprio app fala direto com a API:
 
-- **Botão "Atualizar agora" (no Início):** chama `POST /atualizar-pluggy/`, que executa
+- **Rota `POST /atualizar-pluggy/` (sem botão desde 16/12/2026):** executa `POST /atualizar-pluggy/`, que executa
   `importar_pluggy` (últimos 7 dias) para todas as conexões de `PLUGGY_CONEXOES` (ou para
   `IMPORT_CONTA`, no modo legado de 1 conta) e volta para o Início com a confirmação.
 - **Rotina automática 2x ao dia:** o workflow `.github/workflows/importar-pluggy.yml` (10:00 e

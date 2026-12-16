@@ -185,37 +185,6 @@
   color: var(--creme);
 }
 
-.saldo .botao-secundario {
-  gap: 0.5rem;
-  margin-top: 1rem;
-  border: 1px solid var(--creme-suave);
-  background: transparent;
-  color: var(--creme);
-}
-
-.saldo .botao-secundario:hover {
-  background: var(--verde-alto);
-}
-
-.saldo button:focus-visible {
-  outline-color: var(--creme);
-}
-
-@media (min-width: 680px) {
-  .saldo {
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 1rem;
-  }
-
-  .saldo form {
-    grid-area: 1 / 2 / 4 / 3;
-  }
-
-  .saldo .botao-secundario {
-    margin: 0;
-  }
-}
-
 .inicio-grade .nota a {
   display: inline-flex;
   align-items: center;

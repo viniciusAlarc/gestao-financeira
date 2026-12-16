@@ -3,6 +3,23 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-16 — Botão "Atualizar agora" removido do Início
+
+**Pedido do dono:** tirar o botão "Atualizar agora" da tela inicial. A Pluggy atualiza sozinha
+(rotina 2x ao dia) e não há como forçar a atualização antes.
+
+**Mudou:**
+- `templates/inicio.html`: o formulário do botão saiu da seção do saldo.
+- `financas/static/financas/inicio.css`: removidos os estilos do botão no saldo e a grade de duas
+  colunas que só existia para ele; `templates/base.html` sobe a versão do `inicio.css` para `2026-12-16a`.
+- A rota `POST /atualizar-pluggy/` (`atualizar_pluggy`) continua no código, sem botão que a chame
+  (o pedido foi só tirar o botão).
+- `financas/test_inicio.py`: teste novo garante que o Início não mostra o botão.
+- Docs: `AGENTS.md`, `03-deploy-pythonanywhere.md`, `OPERACAO.md` e P2-23 do `PENDENCIAS.md` deixam
+  de citar o botão.
+
+**Falta conferir na vila:** abrir o Início e ver o bloco do saldo sem o botão.
+
 ## 2026-12-16 — Rotina com seleção de data e atualização em tempo real (HTMX)
 
 **Pedido e decisão do dono:**

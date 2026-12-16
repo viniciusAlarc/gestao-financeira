@@ -159,8 +159,7 @@ O comando `importar_pluggy` (com `--dry-run`, `--desde`, `--ate` e `--pluggy-con
 da conta bancária no Meu Pluggy e grava `Movimento` com `origem=pluggy` (só `POSTED`; `PENDING` é
 pulado). A idempotência é por `Movimento.id_externo` (`id` da transação na Pluggy). O histórico
 importado pelo Efí e pelo Inter fica no banco: `Origem.EFI` e `Origem.INTER` continuam no modelo.
-A importação roda pelo botão **"Atualizar agora"** (`POST /atualizar-pluggy/`, direto no app, últimos
-7 dias) e pela rotina automática 2x ao dia no GitHub Actions (`.github/workflows/importar-pluggy.yml`,
+A importação roda pela rotina automática 2x ao dia no GitHub Actions (`.github/workflows/importar-pluggy.yml`,
 chamando `POST /tarefas/importar-pluggy/`). O importador mapeia as 23 categorias da Pluggy + regras
 por descrição, e o dono pode ajustar categoria e descrição na tela de detalhe
 (`categorizar_movimento`), sem mexer no valor e na data.

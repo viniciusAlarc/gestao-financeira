@@ -102,7 +102,7 @@ Se algo falhar no caminho, a tabela "Quando alguma coisa não sobe" tem os sinto
   "Checklist de 5 minutos no primeiro celular".
 - `.env` com as variáveis da Pluggy (`PLUGGY_CONEXOES` + bloco `PLUGGY_<NOME>_*` para múltiplas
   contas, ou `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`, `PLUGGY_ITEM_ID` e `IMPORT_CONTA` no modo
-  de 1 conta, além de `IMPORT_TOKEN`) é necessário para a importação e para o botão "Atualizar agora".
+  de 1 conta, além de `IMPORT_TOKEN`) é necessário para a importação.
 
 ## Instalar o PWA no celular
 
