@@ -589,3 +589,26 @@ class TarefaForm(forms.ModelForm):
     def clean_dias_semana(self):
         """Normaliza a lista escolhida para a string ordenada do modelo."""
         return "".join(sorted(self.cleaned_data["dias_semana"], key=int))
+
+
+class NomePerfilForm(forms.Form):
+    """Nome curto exibido no seletor e nas mensagens da rotina (salva em first_name)."""
+
+    nome = forms.CharField(
+        label="Nome de exibição",
+        max_length=150,
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "autocomplete": "given-name",
+                "placeholder": "Ex.: Vinícius",
+            }
+        ),
+        error_messages={"required": "Informe um nome de exibição."},
+    )
+
+    def clean_nome(self):
+        nome = self.cleaned_data["nome"].strip()
+        if not nome:
+            raise forms.ValidationError("Informe um nome de exibição.")
+        return nome

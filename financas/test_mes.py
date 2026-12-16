@@ -336,3 +336,15 @@ class GastoVariavelPrevistoTests(BaseMes):
                 conta=self.conta,
                 status=Previsto.Status.ABERTO,
             )
+
+    def test_campo_valor_inline_usa_fonte_1rem_para_evitar_zoom_no_celular(self):
+        from pathlib import Path
+
+        css = (
+            Path(__file__).resolve().parent
+            / "static"
+            / "financas"
+            / "mes.css"
+        ).read_text(encoding="utf-8")
+        bloco = css.split(".campo-valor-inline {", 1)[1].split("}", 1)[0]
+        self.assertIn("font-size: 1rem;", bloco)

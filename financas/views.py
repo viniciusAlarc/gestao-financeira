@@ -40,6 +40,7 @@ from .forms import (
     GastoVariavelForm,
     MovimentoCategorizacaoForm,
     MovimentoRapidoForm,
+    NomePerfilForm,
     PrevistoForm,
     TarefaForm,
     ValorPagoForm,
@@ -1337,6 +1338,7 @@ def _contexto_rotina(request, dono, dia_pedido=None, mes_atual=None, form=None):
         "nome_perfil_visto": _nome_de_perfil(dono),
         "outro_perfil": dono.pk != request.user.pk,
         "form": form if form is not None else TarefaForm(),
+        "form_nome_perfil": NomePerfilForm(initial={"nome": _nome_de_perfil(dono)}),
         "tarefas": tarefas,
         "outras_tarefas": outras_tarefas,
         "total": len(tarefas),
@@ -1417,6 +1419,30 @@ def rotina(request):
     if _eh_htmx_painel_rotina(request):
         return render(request, "_painel_rotina.html", contexto)
     return render(request, "rotina.html", contexto)
+
+
+@login_required
+@require_POST
+def alterar_nome_perfil(request, pk):
+    """Atualiza o nome de exibição (`first_name`) de um perfil real da rotina.
+
+    Usuário técnico ou inexistente responde 404 (G9). Limpa `last_name` para
+    que `_nome_de_perfil` exiba exatamente o nome curto escolhido.
+    """
+    perfil = next((pessoa for pessoa in perfis_reais() if pessoa.pk == pk), None)
+    if perfil is None:
+        raise Http404("Perfil não encontrado.")
+
+    form = NomePerfilForm(request.POST)
+    if form.is_valid():
+        perfil.first_name = form.cleaned_data["nome"]
+        perfil.last_name = ""
+        perfil.save(update_fields=["first_name", "last_name"])
+        messages.success(request, f"Nome atualizado para {perfil.first_name}.")
+    else:
+        messages.error(request, "Informe um nome de exibição.")
+
+    return redirect(_url_da_rotina(request.user, perfil))
 
 
 def _data_do_post_rotina(request):

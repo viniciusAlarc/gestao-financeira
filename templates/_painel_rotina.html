@@ -126,6 +126,18 @@
 </details>
 {% endif %}
 
+{% if form_nome_perfil %}
+<details class="form-novo">
+  <summary class="acao">Alterar nome</summary>
+  <form method="post" action="{% url 'financas:alterar_nome_perfil' perfil_visto.pk %}" class="formulario-rapido">
+    {% csrf_token %}
+    <label for="{{ form_nome_perfil.nome.id_for_label }}">{{ form_nome_perfil.nome.label }}</label>
+    {{ form_nome_perfil.nome }}
+    <button type="submit" class="botao-primario">Salvar nome</button>
+  </form>
+</details>
+{% endif %}
+
 </div>
 <div>
 <section class="lista-mes historico-rotina" aria-labelledby="titulo-historico-rotina">

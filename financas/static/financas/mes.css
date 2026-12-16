@@ -176,9 +176,21 @@
 
 .campo-valor-inline {
   width: 8.5rem;
+  max-width: 100%;
   min-height: 44px;
   margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--borda-campo);
+  border-radius: var(--raio-pequeno);
+  background: #fffefb;
+  color: var(--texto);
+  font: inherit;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
+}
+
+.campo-valor-inline:focus {
+  border-color: var(--acento);
 }
 
 .botao-inline {

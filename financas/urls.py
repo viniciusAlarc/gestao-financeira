@@ -55,6 +55,11 @@ urlpatterns = [
     path("relatorio/", views.relatorio, name="relatorio"),
     path("rotina/", views.rotina, name="rotina"),
     path(
+        "rotina/perfil/<int:pk>/nome/",
+        views.alterar_nome_perfil,
+        name="alterar_nome_perfil",
+    ),
+    path(
         "rotina/<int:pk>/concluir/",
         views.concluir_tarefa,
         name="concluir_tarefa",

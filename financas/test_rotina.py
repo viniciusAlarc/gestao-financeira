@@ -361,9 +361,86 @@ class AcoesExigemLoginTests(BaseRotina):
             ),
             ("get", reverse("financas:editar_tarefa", args=[self.tarefa.pk])),
             ("post", reverse("financas:excluir_tarefa", args=[self.tarefa.pk])),
+            (
+                "post",
+                reverse("financas:alterar_nome_perfil", args=[self.vinicius.pk]),
+            ),
         ]
         for metodo, url in urls:
             with self.subTest(url=url):
                 resposta = getattr(self.client, metodo)(url)
                 self.assertEqual(resposta.status_code, 302)
                 self.assertTrue(resposta.url.startswith(reverse("financas:login")))
+
+
+class AlterarNomePerfilTests(BaseRotina):
+    def test_alterar_nome_proprio_atualiza_first_name_e_limpa_sobrenome(self):
+        self.vinicius.first_name = "Vinícius"
+        self.vinicius.last_name = "Apps"
+        self.vinicius.save(update_fields=["first_name", "last_name"])
+
+        resposta = self.client.post(
+            reverse("financas:alterar_nome_perfil", args=[self.vinicius.pk]),
+            {"nome": "  Vinícius  "},
+        )
+        self.assertRedirects(resposta, reverse("financas:rotina"))
+        self.vinicius.refresh_from_db()
+        self.assertEqual(self.vinicius.first_name, "Vinícius")
+        self.assertEqual(self.vinicius.last_name, "")
+
+    def test_alterar_nome_do_outro_perfil_redireciona_para_a_rotina_dele(self):
+        resposta = self.client.post(
+            reverse("financas:alterar_nome_perfil", args=[self.esposa.pk]),
+            {"nome": "Kethlen"},
+        )
+        self.assertRedirects(
+            resposta, f"{reverse('financas:rotina')}?perfil={self.esposa.pk}"
+        )
+        self.esposa.refresh_from_db()
+        self.assertEqual(self.esposa.first_name, "Kethlen")
+
+    def test_nome_vazio_nao_apaga_nome_atual(self):
+        resposta = self.client.post(
+            reverse("financas:alterar_nome_perfil", args=[self.vinicius.pk]),
+            {"nome": "   "},
+        )
+        self.assertRedirects(resposta, reverse("financas:rotina"))
+        self.vinicius.refresh_from_db()
+        self.assertEqual(self.vinicius.first_name, "Vinícius")
+
+    def test_usuario_tecnico_ou_inexistente_responde_404(self):
+        tecnico = get_user_model().objects.create_user(username="Pluggy")
+        for pk in (tecnico.pk, 999999):
+            with self.subTest(pk=pk):
+                resposta = self.client.post(
+                    reverse("financas:alterar_nome_perfil", args=[pk]),
+                    {"nome": "Outro"},
+                )
+                self.assertEqual(resposta.status_code, 404)
+
+    def test_alterar_nome_exige_post(self):
+        resposta = self.client.get(
+            reverse("financas:alterar_nome_perfil", args=[self.vinicius.pk])
+        )
+        self.assertEqual(resposta.status_code, 405)
+
+    def test_migration_preenche_nome_viniciusapps_quando_vazio(self):
+        from importlib import import_module
+
+        from django.apps import apps
+
+        mig = import_module("financas.migrations.0014_nome_exibicao_vinicius")
+        Usuario = get_user_model()
+        conta = Usuario.objects.create_user(username="viniciusapps", password=SENHA)
+        self.assertEqual(conta.first_name, "")
+
+        mig.definir_nome_vinicius(apps, None)
+        conta.refresh_from_db()
+        self.assertEqual(conta.first_name, "Vinícius")
+
+        # Não sobrescreve se o usuário já definiu outro nome
+        conta.first_name = "Vini"
+        conta.save(update_fields=["first_name"])
+        mig.definir_nome_vinicius(apps, None)
+        conta.refresh_from_db()
+        self.assertEqual(conta.first_name, "Vini")

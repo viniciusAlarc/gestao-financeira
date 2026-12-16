@@ -3,6 +3,22 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-16 — Correção do zoom no gasto variável e nome de exibição na rotina
+
+**Pedido e decisão do dono:**
+1. No celular, ao marcar o check de um gasto variável e abrir o campo de valor pago, o navegador dava zoom forte e não voltava ao normal.
+2. Na aba **Rotina**, o usuário aparecia com o login `viniciusapps`; o dono escolheu permitir editar o nome de exibição direto no app (salvando em `first_name`) e incluir uma migration de dados que já preenche `"Vinícius"` quando o nome está vazio.
+
+**Mudou:**
+- `financas/static/financas/mes.css` e `templates/base.html`: `.campo-valor-inline` agora usa `font: inherit; font-size: 1rem;` (16px, impedindo o auto-zoom do Safari/mobile ao focar), com borda, fundo, padding e foco no padrão do app; cache-buster de `mes.css` atualizado para `2026-12-16a`.
+- `financas/forms.py`, `financas/urls.py`, `financas/views.py` e `templates/_painel_rotina.html`: adicionado `NomePerfilForm`, rota `POST /rotina/perfil/<int:pk>/nome/` (`alterar_nome_perfil`, restrita a `perfis_reais()` com 404 para usuário técnico ou inexistente — G9) e bloco discreto **Alterar nome** no painel da Rotina; ao salvar, atualiza `first_name` e limpa `last_name` para exibir exatamente o nome curto escolhido.
+- `financas/migrations/0014_nome_exibicao_vinicius.py`: migration de dados idempotente (`RunPython`) que preenche `first_name="Vinícius"` para `username="viniciusapps"` quando `first_name` e `last_name` estão vazios.
+- `financas/test_mes.py` e `financas/test_rotina.py`: 7 novos testes cobrindo `font-size: 1rem` no campo inline, alteração de nome (próprio e do outro perfil), nome vazio recusado, 404 para usuário técnico/inexistente, login/POST obrigatórios e a migration `0014`.
+
+**Testes:** 478 testes, todos verdes (linha de base: 471 + 7 novos).
+
+**Conferido na vila pelo usuário em 16/12/2026** (migration `0014_nome_exibicao_vinicius` aplicada no PC; resta aplicar `0012`, `0013` e `0014` no servidor após o deploy, `P2-22`).
+
 ## 2026-12-16 — Botão "Atualizar agora" removido do Início
 
 **Pedido do dono:** tirar o botão "Atualizar agora" da tela inicial. A Pluggy atualiza sozinha
