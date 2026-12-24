@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
 from itertools import groupby
-from operator import attrgetter
+from operator import attrgetter, itemgetter
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -314,6 +314,135 @@ def inicio(request):
     )
 
 
+LANCAMENTOS_POR_PAGINA = 40
+
+
+def _pagina_da_querystring(request):
+    """Página pedida em `?pagina=N`; ausente ou inválida cai na primeira."""
+    try:
+        pagina = int(request.GET.get("pagina", "1"))
+    except (TypeError, ValueError):
+        return 1
+    return pagina if pagina >= 1 else 1
+
+
+def _ultimo_dia_da_querystring(request):
+    """Último dia já renderizado (`?ultimo_dia=AAAA-MM-DD`) para não repetir o cabeçalho."""
+    valor = request.GET.get("ultimo_dia", "").strip()
+    if not valor:
+        return None
+    try:
+        return date.fromisoformat(valor)
+    except ValueError:
+        return None
+
+
+def _eh_htmx_lancamentos_painel(request):
+    """Indica troca de mês parcial no `#painel-lancamentos`."""
+    return (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") == "painel-lancamentos"
+    )
+
+
+def _eh_htmx_lancamentos_mais(request):
+    """Indica carregamento incremental do botão 'Carregar mais'."""
+    return (
+        request.headers.get("HX-Request") == "true"
+        and request.headers.get("HX-Target") == "lancamentos-mais"
+    )
+
+
+def _carregar_pagina_lancamentos(
+    mes, pagina=1, ultimo_dia_anterior=None, incluir_total=True
+):
+    """Busca uma fatia leve dos movimentos do mês usando `.values()` e URL pré-montada.
+
+    Quando o mês cabe inteiro na primeira página (`<= LANCAMENTOS_POR_PAGINA`),
+    o total de despesas sai direto dos registros já lidos, sem consulta extra.
+    """
+    mes_seguinte = _mes_seguinte(mes)
+    offset = (pagina - 1) * LANCAMENTOS_POR_PAGINA
+    base_qs = Movimento.objects.filter(
+        cancelado=False, data__gte=mes, data__lt=mes_seguinte
+    )
+    registros = list(
+        base_qs.order_by("-data", "-id")
+        .values(
+            "id",
+            "data",
+            "valor",
+            "tipo",
+            "descricao",
+            "categoria__nome",
+            "categoria__entra_no_gasto",
+            "criado_por__username",
+        )[offset : offset + LANCAMENTOS_POR_PAGINA + 1]
+    )
+    tem_mais = len(registros) > LANCAMENTOS_POR_PAGINA
+    if tem_mais:
+        registros = registros[:LANCAMENTOS_POR_PAGINA]
+
+    # Resolve o padrão da URL uma única vez em vez de chamar `{% url %}` por linha.
+    url_molde = reverse("financas:editar_movimento", args=[0])
+    prefixo_url, sufixo_url = url_molde.split("0", 1)
+
+    itens_prontos = [
+        {
+            "id": r["id"],
+            "url_editar": f"{prefixo_url}{r['id']}{sufixo_url}",
+            "descricao": r["descricao"],
+            "titulo": r["descricao"] or r["categoria__nome"],
+            "categoria_nome": r["categoria__nome"],
+            "criado_por": r["criado_por__username"],
+            "tipo": r["tipo"],
+            "valor": r["valor"],
+            "data": r["data"],
+        }
+        for r in registros
+    ]
+    dias = [
+        {
+            "data": dia,
+            "continuacao": dia == ultimo_dia_anterior,
+            "itens": list(itens),
+        }
+        for dia, itens in groupby(itens_prontos, key=itemgetter("data"))
+    ]
+    ultimo_dia = dias[-1]["data"] if dias else ultimo_dia_anterior
+
+    total_despesas = None
+    if incluir_total:
+        if pagina == 1 and not tem_mais:
+            total_despesas = sum(
+                (
+                    r["valor"]
+                    for r in registros
+                    if r["tipo"] == TipoValor.DESPESA
+                    and r["categoria__entra_no_gasto"]
+                ),
+                ZERO,
+            )
+        else:
+            total_despesas = (
+                base_qs.filter(
+                    tipo=TipoValor.DESPESA, categoria__entra_no_gasto=True
+                ).aggregate(total=Sum("valor"))["total"]
+                or ZERO
+            )
+
+    return {
+        "dias": dias,
+        "total_despesas": total_despesas,
+        "tem_mais": tem_mais,
+        "proxima_pagina": pagina + 1 if tem_mais else None,
+        "ultimo_dia": ultimo_dia,
+        "mes_atual": mes,
+        "mes_anterior": _mes_anterior(mes),
+        "mes_seguinte": mes_seguinte,
+    }
+
+
 @login_required
 def lancamentos(request):
     """Fase 3: lançar em 3 toques e ver a lista do mês, que pode ser navegado.
@@ -326,9 +455,36 @@ def lancamentos(request):
     só aparece com `?novo=1` no celular (no desktop ele fica no painel lateral).
     O total usa o mesmo escopo do "Gasto realizado" da home e do Relatório: só
     categorias que entram no gasto (D-UX-5). A linha inteira leva para a edição.
+
+    Performance (2026-12-16): consulta enxuta com `.values()`, paginação de 40 em
+    40 com "Carregar mais" via HTMX e troca de mês parcial sem re-renderizar o
+    formulário nem `base.html`.
     """
     hoje = timezone.localdate()
     mes = _mes_da_querystring(request)
+    pagina = _pagina_da_querystring(request)
+
+    if request.method == "GET" and _eh_htmx_lancamentos_mais(request):
+        ultimo_dia_anterior = _ultimo_dia_da_querystring(request)
+        contexto_mais = _carregar_pagina_lancamentos(
+            mes,
+            pagina=pagina,
+            ultimo_dia_anterior=ultimo_dia_anterior,
+            incluir_total=False,
+        )
+        return _com_vary_htmx(
+            render(request, "_lancamentos_itens.html", contexto_mais)
+        )
+
+    if request.method == "GET" and _eh_htmx_lancamentos_painel(request):
+        contexto_painel = _carregar_pagina_lancamentos(
+            mes, pagina=pagina, incluir_total=True
+        )
+        contexto_painel["htmx_oob_cabecalho"] = True
+        return _com_vary_htmx(
+            render(request, "_painel_lancamentos.html", contexto_painel)
+        )
+
     conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
     categorias_ativas = list(Categoria.objects.filter(ativa=True))
     tem_categoria_ativa = bool(categorias_ativas)
@@ -356,42 +512,23 @@ def lancamentos(request):
         )
         return redirect(_url_do_mes("financas:lancamentos", movimento.data))
 
-    mes_seguinte = _mes_seguinte(mes)
-    movimentos = list(
-        Movimento.objects.filter(
-            cancelado=False, data__gte=mes, data__lt=mes_seguinte
+    contexto_lista = _carregar_pagina_lancamentos(
+        mes, pagina=pagina, incluir_total=True
+    )
+    return _com_vary_htmx(
+        render(
+            request,
+            "lancamentos.html",
+            {
+                "form": form,
+                "mostrar_form": mostrar_form,
+                "conta_padrao": conta_padrao,
+                "tem_categoria_ativa": tem_categoria_ativa,
+                "hoje": hoje,
+                "htmx_oob_cabecalho": False,
+                **contexto_lista,
+            },
         )
-        .select_related("categoria", "criado_por")
-        .order_by("-data", "-id")
-    )
-    total_despesas = sum(
-        (
-            m.valor
-            for m in movimentos
-            if m.tipo == TipoValor.DESPESA and m.categoria.entra_no_gasto
-        ),
-        ZERO,
-    )
-    dias = [
-        (dia, list(itens))
-        for dia, itens in groupby(movimentos, key=attrgetter("data"))
-    ]
-
-    return render(
-        request,
-        "lancamentos.html",
-        {
-            "form": form,
-            "dias": dias,
-            "total_despesas": total_despesas,
-            "mostrar_form": mostrar_form,
-            "conta_padrao": conta_padrao,
-            "tem_categoria_ativa": tem_categoria_ativa,
-            "hoje": hoje,
-            "mes_atual": mes,
-            "mes_anterior": _mes_anterior(mes),
-            "mes_seguinte": _mes_seguinte(mes),
-        },
     )
 
 

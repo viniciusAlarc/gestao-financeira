@@ -84,3 +84,29 @@
     position: static;
   }
 }
+
+/* Pula layout e pintura de dias fora da tela em meses com muitos lançamentos. */
+.lancamentos-lista .dia {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 180px;
+}
+
+.lancamentos-lista .dia-continuacao {
+  padding-top: 0;
+  border-top: 1px solid var(--borda-suave);
+}
+
+.lancamentos-mais {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0 0.25rem;
+}
+
+.botao-carregar-mais {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 11rem;
+  text-decoration: none;
+}

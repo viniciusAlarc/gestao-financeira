@@ -1,0 +1,11 @@
+{% load financas_extra %}
+{% if htmx_oob_cabecalho %}{% include "_cabecalho_lancamentos.html" %}{% endif %}
+<section id="painel-lancamentos" class="lista-mes lancamentos-lista">
+  {% if dias %}
+    {% include "_lancamentos_itens.html" %}
+  {% else %}
+    <p class="vazio">Nenhum lançamento neste mês. <a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=1#novo">Toque em + para registrar o primeiro</a>.</p>
+  {% endif %}
+  <p class="total-mes"><span>Gasto realizado</span> <strong>{{ total_despesas|dinheiro }}</strong></p>
+  <p class="nota">Não inclui categorias fora do gasto (ex.: Investimento).</p>
+</section>

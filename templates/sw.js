@@ -1,7 +1,7 @@
 // Service Worker minimalista do PWA (2026-12-16).
 // Faz cache APENAS de arquivos estáticos públicos em `/static/financas/`.
 // Nunca guarda HTML, JSON nem qualquer dado financeiro em disco.
-const CACHE_NOME = "financas-estaticos-2026-12-16b";
+const CACHE_NOME = "financas-estaticos-2026-12-16c";
 
 self.addEventListener("install", function () {
   self.skipWaiting();

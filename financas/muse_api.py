@@ -35,7 +35,10 @@ def _mes_seguinte(primeiro_dia: date) -> date:
 
 def validar_token_muse(header_authorization: str) -> bool:
     """Confere `Authorization: Bearer <token>` contra `MUSE_TOKEN` do ambiente."""
-    esperado = os.getenv("MUSE_TOKEN", "").strip()
+    return _validar_bearer(header_authorization, os.getenv("MUSE_TOKEN", "").strip())
+
+
+def _validar_bearer(header_authorization: str, esperado: str) -> bool:
     if not esperado:
         return False
 
@@ -46,7 +49,7 @@ def validar_token_muse(header_authorization: str) -> bool:
     recebido = partes[1].strip()
     if not recebido:
         return False
-    return secrets.compare_digest(esperado, recebido)
+    return secrets.compare_digest(esperado.encode(), recebido.encode())
 
 
 def interpretar_mes(valor: str | None) -> date | None:

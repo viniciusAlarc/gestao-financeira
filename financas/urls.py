@@ -4,10 +4,14 @@ from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views
+from .muse_categorias import categorizar_muse
+from .muse_rotina import rotina_muse
 
 app_name = "financas"
 
 urlpatterns = [
+    path("api/muse/categorization/", categorizar_muse, name="muse_categorization"),
+    path("api/muse/routine/", rotina_muse, name="muse_routine"),
     path("", views.inicio, name="inicio"),
     path("lancamentos/", views.lancamentos, name="lancamentos"),
     path(

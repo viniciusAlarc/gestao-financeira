@@ -5,16 +5,7 @@
 
 {% block classe_main %} pagina-ampla{% endblock %}
 {% block conteudo %}
-<header class="pagina-cabecalho">
-  <div>
-    <h1 class="olho">Lançamentos</h1>
-    <p class="mes-atual">{{ mes_atual|date:"F"|capfirst }} de {{ mes_atual|date:"Y" }}</p>
-  </div>
-  <nav class="mes-controle" aria-label="Navegação de mês">
-    <a class="mes-seta" href="?mes={{ mes_anterior|date:'Y-m' }}" aria-label="Mês anterior"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></a>
-    <a class="mes-seta" href="?mes={{ mes_seguinte|date:'Y-m' }}" aria-label="Próximo mês"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg></a>
-  </nav>
-</header>
+{% include "_cabecalho_lancamentos.html" %}
 
 <div class="lancar-grade{% if mostrar_form %} lancar-grade--novo{% endif %}">
   <div class="lancar-form" id="novo">
@@ -48,29 +39,6 @@
   {% endif %}
   </div>
 
-  <section class="lista-mes lancamentos-lista">
-    {% for dia, movimentos in dias %}
-      <div class="dia">
-        <p class="dia-cabecalho">{{ dia|date:"d/m" }}</p>
-        <ul class="movimentos">
-          {% for m in movimentos %}
-          <li class="movimento">
-            <a class="movimento-conteudo movimento-link" href="{% url 'financas:editar_movimento' m.pk %}">
-              <div class="movimento-linha">
-                <span class="movimento-descricao">{{ m.descricao|default:m.categoria.nome }}</span>
-                <span class="movimento-valor {% if m.tipo == 'despesa' %}valor-despesa{% else %}valor-receita{% endif %}">{% if m.tipo == 'despesa' %}-{% elif m.tipo == 'receita' %}+{% endif %}{{ m.valor|dinheiro }}</span>
-              </div>
-              <p class="movimento-meta">{% if m.descricao %}{{ m.categoria.nome }} · {% endif %}Lançado por {{ m.criado_por.username }}</p>
-            </a>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-    {% empty %}
-      <p class="vazio">Nenhum lançamento neste mês. <a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=1#novo">Toque em + para registrar o primeiro</a>.</p>
-    {% endfor %}
-    <p class="total-mes"><span>Gasto realizado</span> <strong>{{ total_despesas|dinheiro }}</strong></p>
-    <p class="nota">Não inclui categorias fora do gasto (ex.: Investimento).</p>
-  </section>
+  {% include "_painel_lancamentos.html" %}
 </div>
 {% endblock %}

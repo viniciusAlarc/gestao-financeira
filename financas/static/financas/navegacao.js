@@ -112,14 +112,18 @@
   function extrairEntradaDeDocumento(doc, manterMensagens) {
     var main = doc.getElementById("conteudo-principal");
     if (!main) return null;
-    var clone = main.cloneNode(true);
-    if (!manterMensagens) {
+    var mainHtml;
+    if (!manterMensagens && main.querySelector("ul.mensagens")) {
+      var clone = main.cloneNode(true);
       clone.querySelectorAll("ul.mensagens").forEach(function (el) {
         el.remove();
       });
+      mainHtml = clone.innerHTML;
+    } else {
+      mainHtml = main.innerHTML;
     }
     return {
-      mainHtml: clone.innerHTML,
+      mainHtml: mainHtml,
       mainClass: main.className,
       title: doc.title || document.title,
       nav: extrairEstadoDaNav(doc),
@@ -145,7 +149,15 @@
     aplicarEstadoDaNav(entrada.nav);
 
     if (window.htmx && typeof window.htmx.process === "function") {
-      window.htmx.process(main);
+      // Processa só elementos realmente HTMX e formulários; evita varrer centenas
+      // de links <a> de listagens (que já são interceptados pelo navegacao.js).
+      main
+        .querySelectorAll(
+          "form, [hx-get], [hx-post], [hx-put], [hx-delete], [hx-patch], [hx-boost]"
+        )
+        .forEach(function (el) {
+          window.htmx.process(el);
+        });
     }
 
     if (opcoes && opcoes.animar) {
@@ -216,7 +228,10 @@
           if (chaveFinal !== chave) {
             guardarNoCache(chave, entradaLimpa);
           }
-          var entradaParaUso = manterMensagens
+          var temMensagens =
+            manterMensagens &&
+            Boolean(doc.querySelector("#conteudo-principal ul.mensagens"));
+          var entradaParaUso = temMensagens
             ? extrairEntradaDeDocumento(doc, true)
             : entradaLimpa;
           return {

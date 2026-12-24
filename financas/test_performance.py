@@ -34,6 +34,16 @@ HEADERS_HTMX_ROTINA = {
     "HTTP_HX_TARGET": "painel-rotina",
 }
 
+HEADERS_HTMX_LANCAMENTOS = {
+    "HTTP_HX_REQUEST": "true",
+    "HTTP_HX_TARGET": "painel-lancamentos",
+}
+
+HEADERS_HTMX_LANCAMENTOS_MAIS = {
+    "HTTP_HX_REQUEST": "true",
+    "HTTP_HX_TARGET": "lancamentos-mais",
+}
+
 
 class BasePerformanceTests(TestCase):
     def setUp(self):
@@ -253,6 +263,12 @@ class ServiceWorkerEAtivosTests(BasePerformanceTests):
         self.assertIn(".previsto.salvando", css)
         self.assertIn("prefers-reduced-motion: reduce", css)
 
+        lancamentos_css = (estaticos / "lancamentos.css").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("content-visibility: auto;", lancamentos_css)
+        self.assertNotIn("window.htmx.process(main)", js)
+
     def test_sqlite_tem_conn_max_age_e_pragmas_ativos(self):
         self.assertEqual(settings.DATABASES["default"]["CONN_MAX_AGE"], 60)
         with connection.cursor() as cursor:
@@ -262,3 +278,108 @@ class ServiceWorkerEAtivosTests(BasePerformanceTests):
             cache_size = cursor.fetchone()[0]
         self.assertEqual(temp_store, 2)  # 2 = MEMORY
         self.assertEqual(cache_size, -16000)
+
+
+class LancamentosPerformanceEPaginacaoTests(BasePerformanceTests):
+    """Lançamentos pagina de 40 em 40 via HTMX e troca de mês sem reload."""
+
+    def _criar_movimentos_no_mes(self, quantidade, dia=None):
+        hoje = timezone.localdate()
+        mes = hoje.replace(day=1)
+        itens = [
+            Movimento(
+                data=dia or (mes + timedelta(days=i % 20)),
+                valor=Decimal("10.00"),
+                tipo=TipoValor.DESPESA,
+                conta=self.conta,
+                categoria=self.cat_despesa,
+                descricao=f"Compra {i + 1}",
+                criado_por=self.usuario,
+            )
+            for i in range(quantidade)
+        ]
+        Movimento.objects.bulk_create(itens)
+        return mes
+
+    def test_mes_com_mais_de_40_pagina_e_preserva_total_do_mes(self):
+        mes = self._criar_movimentos_no_mes(55)
+
+        resposta = self.client.get(reverse("financas:lancamentos"))
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTrue(resposta.context["tem_mais"])
+        self.assertEqual(resposta.context["proxima_pagina"], 2)
+        self.assertEqual(
+            resposta.context["total_despesas"], Decimal("550.00")
+        )
+        total_renderizados = sum(
+            len(grupo["itens"]) for grupo in resposta.context["dias"]
+        )
+        self.assertEqual(total_renderizados, 40)
+        corpo = resposta.content.decode()
+        self.assertIn("Carregar mais", corpo)
+        self.assertIn('id="lancamentos-mais"', corpo)
+        self.assertIn(f"mes={mes:%Y-%m}&amp;pagina=2", corpo)
+
+    def test_carregar_mais_via_htmx_usa_3_queries_e_nao_repete_cabecalho_do_dia(self):
+        hoje = timezone.localdate()
+        dia_unico = hoje.replace(day=1)
+        self._criar_movimentos_no_mes(55, dia=dia_unico)
+
+        with self.assertNumQueries(3):
+            resposta = self.client.get(
+                reverse("financas:lancamentos"),
+                {
+                    "mes": f"{dia_unico:%Y-%m}",
+                    "pagina": "2",
+                    "ultimo_dia": dia_unico.isoformat(),
+                },
+                **HEADERS_HTMX_LANCAMENTOS_MAIS,
+            )
+
+        self.assertEqual(resposta.status_code, 200)
+        corpo = resposta.content.decode()
+        self.assertNotIn("<!DOCTYPE html>", corpo)
+        self.assertNotIn("Carregar mais", corpo)
+        self.assertIn("dia-continuacao", corpo)
+        self.assertNotIn("dia-cabecalho", corpo)
+        total_renderizados = sum(
+            len(grupo["itens"]) for grupo in resposta.context["dias"]
+        )
+        self.assertEqual(total_renderizados, 15)
+        vary = resposta.headers.get("Vary", "")
+        self.assertIn("HX-Request", vary)
+        self.assertIn("HX-Target", vary)
+
+    def test_troca_de_mes_via_htmx_devolve_parcial_com_cabecalho_oob_em_3_queries(self):
+        mes = self._criar_movimentos_no_mes(5)
+
+        with self.assertNumQueries(3):
+            resposta = self.client.get(
+                reverse("financas:lancamentos"),
+                {"mes": f"{mes:%Y-%m}"},
+                **HEADERS_HTMX_LANCAMENTOS,
+            )
+
+        self.assertEqual(resposta.status_code, 200)
+        corpo = resposta.content.decode()
+        self.assertNotIn("<!DOCTYPE html>", corpo)
+        self.assertNotIn("formulario-rapido", corpo)
+        self.assertIn('id="painel-lancamentos"', corpo)
+        self.assertIn('id="cabecalho-lancamentos"', corpo)
+        self.assertIn('hx-swap-oob="true"', corpo)
+        vary = resposta.headers.get("Vary", "")
+        self.assertIn("HX-Request", vary)
+        self.assertIn("HX-Target", vary)
+
+    def test_pagina_invalida_cai_na_primeira(self):
+        self._criar_movimentos_no_mes(5)
+
+        for valor in ("abc", "0", "-3"):
+            resposta = self.client.get(
+                reverse("financas:lancamentos"), {"pagina": valor}
+            )
+            self.assertEqual(resposta.status_code, 200)
+            self.assertEqual(
+                sum(len(g["itens"]) for g in resposta.context["dias"]), 5
+            )

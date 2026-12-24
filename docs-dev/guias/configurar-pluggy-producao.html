@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guia — Configurar Pluggy (Vinícius e Kethlen) em produção</title>
+  <style>
+    :root {
+      --verde: #1E3A28;
+      --verde-claro: #2C6A4A;
+      --papel: #F1EEE6;
+      --papel-alto: #F8F6F0;
+      --creme: #EFE9DA;
+      --tinta: #16241B;
+      --tinta-media: #4B574F;
+      --linha: #D9D3C4;
+      --positivo: #2C6A4A;
+      --positivo-fundo: #E6F1EA;
+      --atencao: #8A5A12;
+      --atencao-fundo: #F7EFE0;
+      --negativo: #A03A28;
+      --codigo-fundo: #1B2820;
+      --codigo-texto: #F1EEE6;
+      --raio: 8px;
+      --fonte-serifa: Georgia, "Palatino Linotype", Palatino, serif;
+      --fonte-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      --fonte-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--papel);
+      color: var(--tinta);
+      font-family: var(--fonte-sans);
+      font-size: 16px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header.topo {
+      background: var(--verde);
+      color: #F8F6F0;
+      padding: 28px 20px 24px;
+      border-bottom: 1px solid #13281B;
+    }
+
+    .container {
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    .etiqueta {
+      display: inline-block;
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #C7D8CC;
+      margin: 0 0 8px;
+    }
+
+    header.topo h1 {
+      font-family: var(--fonte-serifa);
+      font-weight: 600;
+      font-size: clamp(1.5rem, 3.2vw, 2.05rem);
+      line-height: 1.2;
+      margin: 0 0 10px;
+      color: #F8F6F0;
+    }
+
+    header.topo p.subtitulo {
+      margin: 0 0 20px;
+      color: #DCE6DF;
+      max-width: 66ch;
+      font-size: 0.98rem;
+    }
+
+    .progresso-caixa {
+      background: rgba(248, 246, 240, 0.08);
+      border: 1px solid rgba(248, 246, 240, 0.18);
+      border-radius: var(--raio);
+      padding: 14px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .progresso-info {
+      flex: 1 1 240px;
+    }
+
+    .progresso-linha {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.9rem;
+      margin-bottom: 8px;
+      color: #F8F6F0;
+    }
+
+    .progresso-numero {
+      font-family: var(--fonte-serifa);
+      font-variant-numeric: tabular-nums;
+      font-size: 1.05rem;
+    }
+
+    .progresso-trilha {
+      height: 8px;
+      background: rgba(248, 246, 240, 0.18);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .progresso-barra {
+      height: 100%;
+      width: 0%;
+      background: #8FD3A8;
+      transition: width 0.2s ease;
+    }
+
+    .btn-limpar {
+      background: transparent;
+      color: #DCE6DF;
+      border: 1px solid rgba(248, 246, 240, 0.35);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      min-height: 40px;
+    }
+
+    .btn-limpar:hover {
+      background: rgba(248, 246, 240, 0.12);
+      color: #FFFFFF;
+    }
+
+    main {
+      padding: 24px 20px 64px;
+    }
+
+    section.card {
+      background: var(--papel-alto);
+      border: 1px solid var(--linha);
+      border-radius: var(--raio);
+      padding: 22px 22px 20px;
+      margin-bottom: 20px;
+    }
+
+    section.card h2 {
+      font-family: var(--fonte-serifa);
+      font-size: 1.3rem;
+      font-weight: 600;
+      margin: 0 0 6px;
+      color: var(--tinta);
+    }
+
+    .etapa-cabecalho {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--linha);
+      background: var(--creme);
+      color: var(--tinta-media);
+    }
+
+    .badge.ok {
+      background: var(--positivo-fundo);
+      border-color: #B9D8C4;
+      color: var(--positivo);
+    }
+
+    .badge.atencao {
+      background: var(--atencao-fundo);
+      border-color: #E2CCA4;
+      color: var(--atencao);
+    }
+
+    .porque {
+      margin: 0 0 16px;
+      color: var(--tinta-media);
+      font-size: 0.95rem;
+    }
+
+    .fluxo {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin: 14px 0 6px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .fluxo li {
+      background: var(--creme);
+      border: 1px solid var(--linha);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 0.88rem;
+    }
+
+    .fluxo strong {
+      display: block;
+      font-family: var(--fonte-serifa);
+      color: var(--verde);
+      font-size: 0.95rem;
+      margin-bottom: 2px;
+    }
+
+    .status-lista {
+      margin: 12px 0 0;
+      padding-left: 20px;
+      color: var(--tinta);
+      font-size: 0.94rem;
+    }
+
+    .status-lista li {
+      margin-bottom: 5px;
+    }
+
+    .passos {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .passo {
+      border: 1px solid var(--linha);
+      border-radius: 6px;
+      background: #FFFFFF;
+      padding: 12px 14px;
+      transition: background-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .passo.concluido {
+      background: #F4F7F4;
+      border-color: #C7DACD;
+    }
+
+    .passo-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      cursor: pointer;
+      min-height: 28px;
+    }
+
+    .passo-label input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      margin: 2px 0 0;
+      accent-color: var(--verde);
+      flex: 0 0 auto;
+      cursor: pointer;
+    }
+
+    .passo-texto {
+      flex: 1;
+    }
+
+    .passo-titulo {
+      font-weight: 600;
+      color: var(--tinta);
+      display: block;
+    }
+
+    .passo.concluido .passo-titulo {
+      text-decoration: line-through;
+      color: var(--tinta-media);
+    }
+
+    .passo-detalhe {
+      display: block;
+      margin-top: 4px;
+      font-size: 0.92rem;
+      color: var(--tinta-media);
+    }
+
+    .bloco-codigo {
+      margin-top: 10px;
+      border: 1px solid #2A3B31;
+      border-radius: 6px;
+      background: var(--codigo-fundo);
+      color: var(--codigo-texto);
+      overflow: hidden;
+    }
+
+    .codigo-topo {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: #142019;
+      border-bottom: 1px solid #2A3B31;
+      font-size: 0.78rem;
+      color: #B9C8BE;
+    }
+
+    .btn-copiar {
+      background: #274432;
+      color: #F8F6F0;
+      border: 1px solid #3C634B;
+      border-radius: 5px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      min-height: 30px;
+    }
+
+    .btn-copiar:hover {
+      background: #315640;
+    }
+
+    .bloco-codigo pre {
+      margin: 0;
+      padding: 12px;
+      overflow-x: auto;
+      font-family: var(--fonte-mono);
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+
+    code {
+      font-family: var(--fonte-mono);
+      font-size: 0.88em;
+      background: var(--creme);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--tinta);
+    }
+
+    .bloco-codigo code {
+      background: transparent;
+      padding: 0;
+      color: inherit;
+    }
+
+    .nota {
+      margin-top: 12px;
+      padding: 11px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--linha);
+      background: var(--creme);
+      font-size: 0.9rem;
+      color: var(--tinta);
+    }
+
+    .nota.aviso {
+      background: var(--atencao-fundo);
+      border-color: #E2CCA4;
+      color: #5C3D0C;
+    }
+
+    .nota strong {
+      color: inherit;
+    }
+
+    table.ajuda {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.92rem;
+    }
+
+    table.ajuda th,
+    table.ajuda td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--linha);
+      vertical-align: top;
+    }
+
+    table.ajuda th {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--tinta-media);
+      background: var(--creme);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--tinta-media);
+      font-size: 0.84rem;
+      margin-top: 28px;
+    }
+
+    @media (max-width: 600px) {
+      section.card { padding: 16px; }
+      header.topo { padding: 22px 16px 20px; }
+      main { padding: 16px 14px 48px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <div class="container">
+      <p class="etiqueta">gestao-financeira · Guia operacional</p>
+      <h1>Configurar Pluggy (Vinícius e Kethlen) em produção</h1>
+      <p class="subtitulo">
+        Passo a passo completo para conectar as duas contas bancárias via Meu Pluggy,
+        somar os dois saldos no Início e ativar a importação automática no PythonAnywhere.
+      </p>
+      <div class="progresso-caixa" aria-live="polite">
+        <div class="progresso-info">
+          <div class="progresso-linha">
+            <span>Progresso do checklist</span>
+            <span class="progresso-numero" id="progresso-texto">0 de 0 concluídos</span>
+          </div>
+          <div class="progresso-trilha">
+            <div class="progresso-barra" id="progresso-barra"></div>
+          </div>
+        </div>
+        <button type="button" class="btn-limpar" id="btn-limpar">Limpar marcações</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Onde paramos (tudo pronto no código)</h2>
+        <span class="badge ok">490 testes verdes</span>
+      </div>
+      <p class="porque">
+        O código já suporta múltiplas conexões Pluggy e soma todas as contas ativas no Início.
+        As marcações deste guia ficam salvas automaticamente no seu navegador.
+      </p>
+      <ul class="status-lista">
+        <li><strong>Multi-conta Pluggy:</strong> pronto via <code>PLUGGY_CONEXOES</code> (uma falha não trava a outra conta).</li>
+        <li><strong>Soma das duas contas:</strong> a tela <strong>Início</strong> soma o saldo de todas as contas marcadas como ativas.</li>
+        <li><strong>Rotina automática:</strong> <code>.github/workflows/importar-pluggy.yml</code> roda 2x por dia (07:00 e 16:00 BRT).</li>
+        <li><strong>Migrations pendentes no servidor:</strong> <code>0012</code>, <code>0013</code> e <code>0014</code> (já aplicadas no PC; <code>requirements.txt</code> não mudou).</li>
+      </ul>
+      <ol class="fluxo">
+        <li><strong>1. Meu Pluggy</strong>Conectar 2 CPFs e anotar IDs</li>
+        <li><strong>2. Contas no app</strong>Garantir 2 contas ativas</li>
+        <li><strong>3. Teste no PC</strong>Preencher .env e rodar dry-run</li>
+        <li><strong>4. Deploy</strong>Merge na main e atualizar servidor</li>
+        <li><strong>5. Automação</strong>Validar GitHub Actions</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Etapa 1 — Conectar os bancos no Meu Pluggy</h2>
+        <span class="badge">Você e Kethlen</span>
+      </div>
+      <p class="porque">
+        <strong>Por quê:</strong> o Meu Pluggy gratuito é individual por CPF. Cada um conecta o próprio banco
+        no seu login e gera um conjunto de 3 credenciais.
+      </p>
+      <ul class="passos">
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e1-vinicius">
+            <span class="passo-texto">
+              <span class="passo-titulo">Conferir ou conectar sua conta no Meu Pluggy (CPF Vinícius)</span>
+              <span class="passo-detalhe">
+                Se o item da conexão antiga ainda estiver ativo no Meu Pluggy, pode reaproveitar.
+                Anote em local seguro: <code>CLIENT_ID</code>, <code>CLIENT_SECRET</code> e <code>ITEM_ID</code>.
+              </span>
+            </span>
+          </label>
+        </li>
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e1-kethlen">
+            <span class="passo-texto">
+              <span class="passo-titulo">Criar o login e conectar a conta da Kethlen no Meu Pluggy (CPF Kethlen)</span>
+              <span class="passo-detalhe">
+                Em uma conta separada do Meu Pluggy (no CPF dela), conectar o banco via Open Finance e
+                anotar os 3 valores dela: <code>CLIENT_ID</code>, <code>CLIENT_SECRET</code> e <code>ITEM_ID</code>.
+              </span>
+            </span>
+          </label>
+        </li>
+      </ul>
+      <div class="nota aviso">
+        <strong>Segurança:</strong> nunca cole <code>CLIENT_ID</code>, <code>CLIENT_SECRET</code> ou tokens em
+        documentos, commits ou mensagens. Eles moram apenas no arquivo <code>.env</code> (ignorado pelo git).
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Etapa 2 — Conferir as duas contas dentro do app</h2>
+        <span class="badge">PC e produção</span>
+      </div>
+      <p class="porque">
+        <strong>Por quê:</strong> o importador procura a conta pelo <strong>nome exato</strong> cadastrado no app.
+        Se o nome divergir por um acento ou espaço, a importação recusa para não gravar no lugar errado.
+      </p>
+      <ul class="passos">
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e2-contas-pc">
+            <span class="passo-texto">
+              <span class="passo-titulo">Na aba Contas (no PC), conferir se existem as duas contas ativas</span>
+              <span class="passo-detalhe">
+                Exemplo: <code>Conta Vinícius</code> e <code>Conta Kethlen</code>. Ambas devem ficar marcadas
+                como <strong>Ativa</strong> para o Início somar os dois saldos.
+              </span>
+            </span>
+          </label>
+        </li>
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e2-saldo-inicial">
+            <span class="passo-texto">
+              <span class="passo-titulo">Anotar o saldo inicial de referência da conta nova (Kethlen)</span>
+              <span class="passo-detalhe">
+                O app calcula o saldo como <code>saldo inicial + receitas − despesas</code>.
+                Escolha uma data de corte (ex.: início do mês) para o saldo bater com o banco.
+              </span>
+            </span>
+          </label>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Etapa 3 — Configurar o .env local e testar no PC</h2>
+        <span class="badge">Sem gravar nada primeiro</span>
+      </div>
+      <p class="porque">
+        <strong>Por quê:</strong> testar no PC com <code>--dry-run</code> valida as credenciais das duas contas,
+        confirma se há apenas uma conta <code>BANK</code> em cada item e mostra quantas transações seriam lidas — sem gravar nada no banco.
+      </p>
+      <ul class="passos">
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e3-env-local">
+            <span class="passo-texto">
+              <span class="passo-titulo">Colar o bloco PLUGGY_CONEXOES no seu .env local</span>
+              <span class="passo-detalhe">
+                Troque os placeholders pelos valores anotados na Etapa 1 e pelos nomes exatos das contas da Etapa 2.
+              </span>
+            </span>
+          </label>
+          <div class="bloco-codigo">
+            <div class="codigo-topo">
+              <span>.env (PC e depois servidor)</span>
+              <button type="button" class="btn-copiar" data-copy="env-pluggy">Copiar</button>
+            </div>
+            <pre><code id="env-pluggy">PLUGGY_CONEXOES=vinicius,kethlen
+
+PLUGGY_VINICIUS_CLIENT_ID=SEU_CLIENT_ID
+PLUGGY_VINICIUS_CLIENT_SECRET=SEU_CLIENT_SECRET
+PLUGGY_VINICIUS_ITEM_ID=SEU_ITEM_ID
+PLUGGY_VINICIUS_CONTA=Conta Vinícius
+# Opcional — só preencha se o comando avisar que há mais de uma conta BANK no item:
+#PLUGGY_VINICIUS_CONTA_ID=
+
+PLUGGY_KETHLEN_CLIENT_ID=CLIENT_ID_KETHLEN
+PLUGGY_KETHLEN_CLIENT_SECRET=CLIENT_SECRET_KETHLEN
+PLUGGY_KETHLEN_ITEM_ID=ITEM_ID_KETHLEN
+PLUGGY_KETHLEN_CONTA=Conta Kethlen
+#PLUGGY_KETHLEN_CONTA_ID=</code></pre>
+          </div>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e3-dry-run">
+            <span class="passo-texto">
+              <span class="passo-titulo">Rodar a simulação (--dry-run) no terminal do WSL</span>
+              <span class="passo-detalhe">
+                Na raiz do projeto (<code>~/Documents/Projetos-pessoais/gestao-financeira</code>), rode o comando abaixo.
+                Ele testa as duas conexões em sequência sem alterar o banco.
+              </span>
+            </span>
+          </label>
+          <div class="bloco-codigo">
+            <div class="codigo-topo">
+              <span>Terminal local (WSL)</span>
+              <button type="button" class="btn-copiar" data-copy="cmd-dry-run">Copiar</button>
+            </div>
+            <pre><code id="cmd-dry-run">.venv/bin/python manage.py importar_pluggy --dry-run</code></pre>
+          </div>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e3-dry-run-individual">
+            <span class="passo-texto">
+              <span class="passo-titulo">(Opcional) Testar uma conexão por vez se alguma der erro</span>
+              <span class="passo-detalhe">
+                Ajuda a isolar se o problema está em uma credencial ou no nome da conta.
+              </span>
+            </span>
+          </label>
+          <div class="bloco-codigo">
+            <div class="codigo-topo">
+              <span>Terminal local (WSL)</span>
+              <button type="button" class="btn-copiar" data-copy="cmd-dry-run-um">Copiar</button>
+            </div>
+            <pre><code id="cmd-dry-run-um">.venv/bin/python manage.py importar_pluggy --conexao vinicius --dry-run
+.venv/bin/python manage.py importar_pluggy --conexao kethlen --dry-run</code></pre>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Etapa 4 — Subir na main e atualizar o PythonAnywhere</h2>
+        <span class="badge atencao">Produção</span>
+      </div>
+      <p class="porque">
+        <strong>Por quê:</strong> os 7 commits novos (Pluggy multi-conta, workflow novo e migrations <code>0012</code>–<code>0014</code>)
+        estão na branch <code>refatoracao/integracao-efi-bank</code>. O servidor e o agendamento do GitHub Actions lêem a branch <code>main</code>.
+      </p>
+      <ul class="passos">
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-merge">
+            <span class="passo-texto">
+              <span class="passo-titulo">Fazer merge de refatoracao/integracao-efi-bank → main e dar git push</span>
+              <span class="passo-detalhe">
+                Você pode rodar os comandos abaixo ou me pedir ("pode fazer o merge e o push na main") que eu executo daqui.
+              </span>
+            </span>
+          </label>
+          <div class="bloco-codigo">
+            <div class="codigo-topo">
+              <span>Terminal local (WSL)</span>
+              <button type="button" class="btn-copiar" data-copy="cmd-merge">Copiar</button>
+            </div>
+            <pre><code id="cmd-merge">git checkout main
+git merge refatoracao/integracao-efi-bank
+git push origin main</code></pre>
+          </div>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-backup">
+            <span class="passo-texto">
+              <span class="passo-titulo">Baixar um backup do db.sqlite3 no PythonAnywhere antes das migrations</span>
+              <span class="passo-detalhe">
+                No PythonAnywhere: aba <strong>Files</strong> → <code>/home/viniciusapps/gestao-financeira/db.sqlite3</code> → <strong>Download</strong>.
+              </span>
+            </span>
+          </label>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-env-prod">
+            <span class="passo-texto">
+              <span class="passo-titulo">Atualizar o .env do PythonAnywhere</span>
+              <span class="passo-detalhe">
+                Aba <strong>Files</strong> → abrir <code>/home/viniciusapps/gestao-financeira/.env</code>,
+                colar o mesmo bloco <code>PLUGGY_CONEXOES</code> testado na Etapa 3 e confirmar que
+                <code>IMPORT_TOKEN</code> está preenchido (sem apagar <code>DJANGO_DEBUG=0</code>,
+                <code>DJANGO_ALLOWED_HOSTS</code> e <code>DJANGO_CSRF_TRUSTED_ORIGINS</code>).
+              </span>
+            </span>
+          </label>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-pull-migrate">
+            <span class="passo-texto">
+              <span class="passo-titulo">Puxar código, aplicar migrations (0012, 0013, 0014) e atualizar estáticos</span>
+              <span class="passo-detalhe">
+                No PythonAnywhere: aba <strong>Consoles</strong> → <strong>Bash</strong> e rodar o bloco abaixo.
+              </span>
+            </span>
+          </label>
+          <div class="bloco-codigo">
+            <div class="codigo-topo">
+              <span>Console Bash do PythonAnywhere</span>
+              <button type="button" class="btn-copiar" data-copy="cmd-prod-deploy">Copiar</button>
+            </div>
+            <pre><code id="cmd-prod-deploy">cd ~/gestao-financeira
+workon financas-venv
+git pull
+python manage.py migrate
+python manage.py collectstatic --noinput</code></pre>
+          </div>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-reload">
+            <span class="passo-texto">
+              <span class="passo-titulo">Clicar em Reload na aba Web do PythonAnywhere</span>
+              <span class="passo-detalhe">
+                O PythonAnywhere não recarrega o Django nem o <code>.env</code> sozinho até clicar no botão verde <strong>Reload</strong>.
+              </span>
+            </span>
+          </label>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-contas-prod">
+            <span class="passo-texto">
+              <span class="passo-titulo">Criar/conferir as duas contas ativas em https://viniciusapps.pythonanywhere.com</span>
+              <span class="passo-detalhe">
+                Abrir o app em produção → aba <strong>Contas</strong> → conferir os nomes exatos configurados no <code>.env</code>
+                (<code>PLUGGY_VINICIUS_CONTA</code> e <code>PLUGGY_KETHLEN_CONTA</code>) e confirmar que ambas estão <strong>Ativas</strong>.
+              </span>
+            </span>
+          </label>
+        </li>
+
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e4-primeira-importacao">
+            <span class="passo-texto">
+              <span class="passo-titulo">Rodar dry-run e depois a primeira importação real no console do servidor</span>
+              <span class="passo-detalhe">
+                Primeiro simule com <code>--dry-run</code>. Se quiser começar a partir de uma data específica
+                (para não misturar histórico antigo), use <code>--desde AAAA-MM-DD</code>.
+              </span>
+            </span>
+          </label>
+          <div class="bloco-codigo">
+            <div class="codigo-topo">
+              <span>Console Bash do PythonAnywhere</span>
+              <button type="button" class="btn-copiar" data-copy="cmd-prod-import">Copiar</button>
+            </div>
+            <pre><code id="cmd-prod-import">python manage.py importar_pluggy --dry-run
+# Depois de conferir o resumo, rode sem --dry-run (ajuste a data se quiser cortar):
+python manage.py importar_pluggy --desde 2026-12-01</code></pre>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Etapa 5 — Validar a rotina automática no GitHub Actions</h2>
+        <span class="badge">2x ao dia (07:00 e 16:00 BRT)</span>
+      </div>
+      <p class="porque">
+        <strong>Por quê:</strong> garante que o GitHub consegue chamar o endpoint <code>POST /tarefas/importar-pluggy/</code>
+        com o token certo e que as duas contas atualizam sozinhas todo dia.
+      </p>
+      <ul class="passos">
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e5-secret">
+            <span class="passo-texto">
+              <span class="passo-titulo">Conferir o secret IMPORT_TOKEN no GitHub</span>
+              <span class="passo-detalhe">
+                No repositório do GitHub: <strong>Settings → Secrets and variables → Actions</strong>.
+                Confirmar que <code>IMPORT_TOKEN</code> existe e tem exatamente o mesmo valor do <code>.env</code> do PythonAnywhere.
+              </span>
+            </span>
+          </label>
+        </li>
+        <li class="passo">
+          <label class="passo-label">
+            <input type="checkbox" data-step="e5-run-workflow">
+            <span class="passo-texto">
+              <span class="passo-titulo">Disparar o workflow Importar Pluggy manualmente uma vez</span>
+              <span class="passo-detalhe">
+                Aba <strong>Actions → Importar Pluggy → Run workflow</strong>.
+                Esperar ficar verde e conferir no Início do app se o saldo soma as duas contas.
+              </span>
+            </span>
+          </label>
+        </li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="etapa-cabecalho">
+        <h2>Se algo der errado (consulta rápida)</h2>
+      </div>
+      <table class="ajuda">
+        <thead>
+          <tr>
+            <th>Mensagem / sintoma</th>
+            <th>Causa provável</th>
+            <th>Como resolver</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>Conta não encontrada: '...'</code></td>
+            <td>O nome em <code>PLUGGY_&lt;NOME&gt;_CONTA</code> não bate com o cadastro no app.</td>
+            <td>Abrir a aba <strong>Contas</strong> e igualar exatamente o nome (inclusive acentos e maiúsculas).</td>
+          </tr>
+          <tr>
+            <td><code>Mais de uma conta bancária no item</code></td>
+            <td>O banco retornou mais de uma conta <code>BANK</code> (ex.: conta corrente + poupança).</td>
+            <td>O próprio erro lista os IDs. Copie o ID da conta desejada e preencha <code>PLUGGY_&lt;NOME&gt;_CONTA_ID</code> no <code>.env</code>.</td>
+          </tr>
+          <tr>
+            <td>GitHub Actions retorna <code>HTTP 403</code></td>
+            <td><code>IMPORT_TOKEN</code> do GitHub está diferente do <code>.env</code> do servidor (ou faltou <strong>Reload</strong>).</td>
+            <td>Igualar o token nos dois lugares e clicar em <strong>Reload</strong> na aba Web do PythonAnywhere.</td>
+          </tr>
+          <tr>
+            <td>Uma conta atualiza e a outra falha</td>
+            <td>Consentimento expirado ou credencial incorreta em uma das conexões.</td>
+            <td>A conta boa já foi atualizada normalmente. Renove o consentimento no Meu Pluggy da conta que falhou.</td>
+          </tr>
+          <tr>
+            <td>Saldo não bate com o banco após a 1ª importação</td>
+            <td><code>saldo_inicial</code> da conta está defasado em relação à data de corte (<code>--desde</code>).</td>
+            <td>Editar a conta na aba <strong>Contas</strong> e ajustar o <strong>Saldo inicial</strong> pela diferença.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      Gerado em 16/12/2026 · gestao-financeira · Referências: <code>.env.example</code>, <code>PENDENCIAS.md</code> e <code>docs-dev/a-codar/03-deploy-pythonanywhere.md</code>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const CHAVE = "gf-guia-pluggy-producao-v1";
+      const caixas = Array.from(document.querySelectorAll('input[type="checkbox"][data-step]'));
+      const textoProgresso = document.getElementById("progresso-texto");
+      const barraProgresso = document.getElementById("progresso-barra");
+      const btnLimpar = document.getElementById("btn-limpar");
+
+      function lerEstado() {
+        try {
+          return JSON.parse(localStorage.getItem(CHAVE) || "{}");
+        } catch (_) {
+          return {};
+        }
+      }
+
+      function salvarEstado(estado) {
+        try {
+          localStorage.setItem(CHAVE, JSON.stringify(estado));
+        } catch (_) {}
+      }
+
+      function atualizarUI() {
+        let marcados = 0;
+        caixas.forEach((cb) => {
+          const item = cb.closest(".passo");
+          if (cb.checked) {
+            marcados += 1;
+            item.classList.add("concluido");
+          } else {
+            item.classList.remove("concluido");
+          }
+        });
+        const total = caixas.length;
+        const pct = total ? Math.round((marcados / total) * 100) : 0;
+        textoProgresso.textContent = `${marcados} de ${total} concluídos (${pct}%)`;
+        barraProgresso.style.width = `${pct}%`;
+      }
+
+      const estadoInicial = lerEstado();
+      caixas.forEach((cb) => {
+        if (estadoInicial[cb.dataset.step]) {
+          cb.checked = true;
+        }
+        cb.addEventListener("change", () => {
+          const atual = lerEstado();
+          atual[cb.dataset.step] = cb.checked;
+          salvarEstado(atual);
+          atualizarUI();
+        });
+      });
+
+      btnLimpar.addEventListener("click", () => {
+        caixas.forEach((cb) => { cb.checked = false; });
+        salvarEstado({});
+        atualizarUI();
+      });
+
+      document.querySelectorAll(".btn-copiar[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const alvo = document.getElementById(btn.dataset.copy);
+          if (!alvo) return;
+          try {
+            await navigator.clipboard.writeText(alvo.textContent);
+            const original = btn.textContent;
+            btn.textContent = "Copiado!";
+            setTimeout(() => { btn.textContent = original; }, 1600);
+          } catch (_) {
+            btn.textContent = "Selecione manualmente";
+            setTimeout(() => { btn.textContent = "Copiar"; }, 2000);
+          }
+        });
+      });
+
+      atualizarUI();
+    })();
+  </script>
+</body>
+</html>

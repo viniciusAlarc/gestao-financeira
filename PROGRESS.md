@@ -3,6 +3,45 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-23 — Categorização pelo Muse
+
+- Vinícius aprovou a opção A. O Muse pode consultar descrição, valor, data e tipo dos pendentes, classificar casos claros e perguntar sobre dúvidas. A decisão de confiança fica no conector.
+- GET e POST em `/api/muse/categorization/` com `MUSE_CATEGORY_TOKEN` exclusivo. Segue a tela de categorização de importados ativos e só altera a categoria enquanto continuar “Não categorizado”. Sem migração.
+- Os 499 testes iniciais e os 504 finais passaram. Os cinco novos usam dados fictícios.
+- **Falta conferir na vila** após publicação e configuração do Muse (P2-26).
+
+## 2026-12-23 — Consulta e conclusão da rotina pelo Muse
+
+- GET e POST em `/api/muse/routine/` com token próprio e perfil fixado no servidor. A consulta usa `detalhe_do_dia`, inclusive para datas futuras. A conclusão em lote usa a mesma chave tarefa/data do app e valida todo o lote antes de gravar.
+- Escopo inicial de escrita limitado a hoje no fuso do app, com data explícita para evitar que uma resposta tardia marque o dia seguinte. Sem migração.
+- Os 494 testes iniciais e os 499 finais passaram, incluindo cinco novos de rotina pelo Muse.
+- **Falta conferir na vila** com o conector e o agendamento do Muse (P2-25).
+
+## 2026-12-16 — Performance da tela de Lançamentos: paginação HTMX, `.values()` e troca de mês parcial
+
+**Pedido do dono:** analisar por que a tela de Lançamentos ainda demorava para carregar e deixá-la no mínimo 2x mais rápida, aplicando os 4 itens propostos.
+
+**Mudou:**
+- **Backend enxuto e paginação de 40 em 40** (`financas/views.py`): `lancamentos` agora busca apenas as colunas necessárias via `.values(...)` em vez de instanciar `Movimento` + `Categoria` + `User` completos, pré-monta a URL de edição fora do loop (sem `{% url %}` por linha) e pagina em fatias de 40 lançamentos (`LANCAMENTOS_POR_PAGINA = 40`). O total "Gasto realizado" continua somando o mês inteiro (sem query extra quando o mês cabe nos primeiros 40 itens; 1 `Sum` agregado quando há mais).
+- **Parciais HTMX na troca de mês e no "Carregar mais"** (`templates/_cabecalho_lancamentos.html`, `templates/_painel_lancamentos.html`, `templates/_lancamentos_itens.html`, `templates/lancamentos.html`): trocar de mês usa `hx-get` direto no `#painel-lancamentos` com cabeçalho atualizado via `hx-swap-oob="true"` (3 queries sem carregar `Conta`/`Categoria`/`MovimentoRapidoForm` nem `base.html`); o botão **Carregar mais** busca a próxima fatia de 40 itens em 3 queries sem repetir o cabeçalho do dia quando um dia continua na página seguinte (`.dia-continuacao`). Adicionado `Vary: HX-Request, HX-Target`.
+- **Navegação e renderização no celular** (`financas/static/financas/navegacao.js`, `financas/static/financas/lancamentos.css`, `templates/base.html`, `templates/sw.js`): removida a clonagem/serialização duplicada de `<main>` quando não há `ul.mensagens`; `htmx.process()` agora processa apenas `form` e elementos com atributos `hx-*` em vez de varrer todos os links da lista; adicionado `content-visibility: auto` em `.lancamentos-lista .dia` e estilo do botão `.botao-carregar-mais` (44px, sem anti-patterns do G19). Cache-busters e `CACHE_NOME` do Service Worker atualizados para `2026-12-16c`.
+- **Testes e medição** (`financas/test_performance.py`): 4 novos testes cobrindo paginação de 40 com total do mês preservado, "Carregar mais" via HTMX em 3 queries sem repetir cabeçalho do dia, troca de mês parcial com `hx-swap-oob` em 3 queries e página inválida. Benchmark local (banco em memória, 300 movimentos no mês): **24,7 ms → 5,0 ms** (~4,9x mais rápida) e HTML de **157 KB → 28 KB** (~5,6x menor); com 150 movimentos: **12,1 ms → 5,4 ms** (~2,25x mais rápida) e **85 KB → 28 KB**.
+
+**Testes:** 494 testes executados (`manage.py test --parallel`), todos verdes (`OK`; linha de base: 490 + 4 novos); `makemigrations --check --dry-run` sem pendências.
+
+**Falta conferir na vila:** abrir Lançamentos no celular/PC, navegar entre meses, testar o botão "Carregar mais" num mês cheio e, no PythonAnywhere após o deploy, rodar `collectstatic --noinput` e **Reload** para servir os novos `navegacao.js` e `lancamentos.css`.
+
+## 2026-12-16 — Guia HTML interativo para configurar Pluggy multi-conta em produção
+
+**Pedido do dono:** consolidar onde a configuração da Pluggy (duas contas: Vinícius e Kethlen) parou, conferir se havia alguma pendência de código e gerar um documento HTML com o passo a passo completo para executar em produção.
+
+**Mudou:**
+- `docs-dev/guias/configurar-pluggy-producao.html`: criado guia operacional autocontido (paleta Verde profundo do `DESIGN.md`, sem anti-patterns do G19 e sem segredos — G13), com 15 passos em 5 etapas, checkboxes persistidos em `localStorage`, barra de progresso, botões de copiar para o molde do `.env` e comandos (PC, merge na `main` e PythonAnywhere) e tabela de solução rápida de erros.
+
+**Testes:** 490 testes executados antes da criação do guia, todos verdes (`OK`); `makemigrations --check` sem pendências.
+
+**Falta conferir na vila:** abrir o guia `docs-dev/guias/configurar-pluggy-producao.html` e executar as 5 etapas (`P2-22` e `P2-23`).
+
 ## 2026-12-16 — Velocidade e fluidez: navegação instantânea, Mês sem reload, SQLite em RAM e Service Worker
 
 **Pedido do dono:** deixar o app 5x mais rápido e fluído (tanto na troca de telas quanto nas interações diárias no celular/PythonAnywhere).

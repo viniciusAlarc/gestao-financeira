@@ -1,0 +1,30 @@
+{% load financas_extra %}
+{% for grupo in dias %}
+  <div class="dia{% if grupo.continuacao %} dia-continuacao{% endif %}">
+    {% if not grupo.continuacao %}<p class="dia-cabecalho">{{ grupo.data|date:"d/m" }}</p>{% endif %}
+    <ul class="movimentos">
+      {% for m in grupo.itens %}
+      <li class="movimento">
+        <a class="movimento-conteudo movimento-link" href="{{ m.url_editar }}">
+          <div class="movimento-linha">
+            <span class="movimento-descricao">{{ m.titulo }}</span>
+            <span class="movimento-valor {% if m.tipo == 'despesa' %}valor-despesa{% else %}valor-receita{% endif %}">{% if m.tipo == 'despesa' %}-{% elif m.tipo == 'receita' %}+{% endif %}{{ m.valor|dinheiro }}</span>
+          </div>
+          <p class="movimento-meta">{% if m.descricao %}{{ m.categoria_nome }} · {% endif %}Lançado por {{ m.criado_por }}</p>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endfor %}
+{% if tem_mais %}
+<div id="lancamentos-mais" class="lancamentos-mais">
+  <a
+    class="botao-secundario botao-carregar-mais"
+    href="?mes={{ mes_atual|date:'Y-m' }}&amp;pagina={{ proxima_pagina }}"
+    hx-get="{% url 'financas:lancamentos' %}?mes={{ mes_atual|date:'Y-m' }}&amp;pagina={{ proxima_pagina }}{% if ultimo_dia %}&amp;ultimo_dia={{ ultimo_dia|date:'Y-m-d' }}{% endif %}"
+    hx-target="#lancamentos-mais"
+    hx-swap="outerHTML"
+  >Carregar mais</a>
+</div>
+{% endif %}
