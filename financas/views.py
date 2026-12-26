@@ -40,6 +40,7 @@ from .forms import (
     GastoFixoForm,
     GastoParceladoForm,
     GastoVariavelForm,
+    MetaAnualForm,
     MovimentoCategorizacaoForm,
     MovimentoRapidoForm,
     NomePerfilForm,
@@ -65,6 +66,7 @@ from .models import (
     Destinacao,
     EntradaFixa,
     GastoFixo,
+    MetaAnual,
     Movimento,
     NaturezaGasto,
     PlanoDestinacao,
@@ -125,11 +127,11 @@ def _url_do_mes(nome_rota, quando):
     return f"{url}?mes={quando:%Y-%m}"
 
 
-def _url_da_rotina(usuario, perfil, mes=None, dia=None):
-    """Link de `/rotina/` preservando o perfil visto e, opcionalmente, mês ou dia.
+def _url_da_rotina(usuario, perfil, mes=None, dia=None, ano_metas=None):
+    """Link de `/rotina/` preservando o perfil visto e, opcionalmente, mês, dia ou ano das metas.
 
     O dia tem precedência sobre o mês: o calendário abre no mês do dia pedido.
-    Mês corrente sai como URL limpa, igual às outras telas com navegação de mês.
+    Mês corrente e ano corrente saem como URL limpa.
     """
     parametros = []
     if perfil.pk != usuario.pk:
@@ -141,8 +143,23 @@ def _url_da_rotina(usuario, perfil, mes=None, dia=None):
         and mes.replace(day=1) != timezone.localdate().replace(day=1)
     ):
         parametros.append(f"mes={mes:%Y-%m}")
+    if (
+        ano_metas is not None
+        and ano_metas != timezone.localdate().year
+    ):
+        parametros.append(f"ano_metas={ano_metas}")
     url = reverse("financas:rotina")
     return f"{url}?{'&'.join(parametros)}" if parametros else url
+
+
+def _ano_metas_da_querystring(request):
+    """Lê `?ano_metas=AAAA` (2000–2100); ausente ou inválido cai no ano atual."""
+    valor = request.GET.get("ano_metas", "").strip()
+    if valor.isdigit():
+        ano = int(valor)
+        if 2000 <= ano <= 2100:
+            return ano
+    return timezone.localdate().year
 
 
 def _previstos_do_mes(mes, tipo=None):
@@ -1580,6 +1597,18 @@ def _tarefa_gerenciavel(pk, travar=False, perfis=None):
     return get_object_or_404(consulta, pk=pk, dono__in=perfis)
 
 
+def _meta_gerenciavel(pk, travar=False, perfis=None):
+    """Meta anual de um perfil real; a de usuário técnico responde 404 (G9)."""
+    if perfis is None:
+        perfis = perfis_reais()
+    consulta = (
+        MetaAnual.objects.select_related("dono").select_for_update()
+        if travar
+        else MetaAnual.objects.select_related("dono")
+    )
+    return get_object_or_404(consulta, pk=pk, dono__in=perfis)
+
+
 def _eh_htmx_painel_rotina(request):
     """Requisição HTMX direcionada ao painel da rotina (não navegação hx-boost)."""
     return (
@@ -1595,6 +1624,8 @@ def _contexto_rotina(
     mes_atual=None,
     form=None,
     perfis_visiveis=None,
+    ano_metas=None,
+    form_meta=None,
 ):
     """Monta o contexto completo da tela/painel de rotina para a data escolhida."""
     hoje = timezone.localdate()
@@ -1684,6 +1715,43 @@ def _contexto_rotina(
     else:
         url_dia_seguinte = _url_da_rotina(request.user, dono, dia=dia_seguinte)
 
+    if ano_metas is None:
+        ano_metas = _ano_metas_da_querystring(request)
+    ano_metas_atual = hoje.year
+    metas_anuais = list(MetaAnual.objects.filter(dono=dono, ano=ano_metas))
+    metas_concluidas = sum(1 for meta in metas_anuais if meta.concluida)
+    dia_para_link = dia_pedido if dia_pedido else None
+    mes_para_link = mes_atual if dia_pedido is None else None
+    url_ano_metas_anterior = (
+        _url_da_rotina(
+            request.user,
+            dono,
+            mes=mes_para_link,
+            dia=dia_para_link,
+            ano_metas=ano_metas - 1,
+        )
+        if ano_metas > 2000
+        else ""
+    )
+    url_ano_metas_seguinte = (
+        _url_da_rotina(
+            request.user,
+            dono,
+            mes=mes_para_link,
+            dia=dia_para_link,
+            ano_metas=ano_metas + 1,
+        )
+        if ano_metas < 2100
+        else ""
+    )
+    url_ano_metas_atual = _url_da_rotina(
+        request.user,
+        dono,
+        mes=mes_para_link,
+        dia=dia_para_link,
+        ano_metas=ano_metas_atual,
+    )
+
     return {
         "perfis": perfis,
         "perfil_visto": dono,
@@ -1700,20 +1768,42 @@ def _contexto_rotina(
         "dia_selecionado": dia_selecionado,
         "eh_hoje": eh_hoje,
         "eh_ontem": eh_ontem,
-        "url_dia_anterior": _url_da_rotina(request.user, dono, dia=dia_anterior),
-        "url_dia_seguinte": url_dia_seguinte,
-        "url_hoje": _url_da_rotina(request.user, dono),
+        "url_dia_anterior": _url_da_rotina(
+            request.user, dono, dia=dia_anterior, ano_metas=ano_metas
+        ),
+        "url_dia_seguinte": (
+            _url_da_rotina(
+                request.user,
+                dono,
+                dia=None if dia_seguinte == hoje else dia_seguinte,
+                ano_metas=ano_metas,
+            )
+            if not eh_hoje
+            else ""
+        ),
+        "url_hoje": _url_da_rotina(request.user, dono, ano_metas=ano_metas),
         "mes_atual": mes_atual,
         "mes_anterior": mes_anterior,
         "mes_seguinte": mes_seguinte,
         "url_mes_anterior": _url_da_rotina(
-            request.user, dono, mes=mes_anterior
+            request.user, dono, mes=mes_anterior, ano_metas=ano_metas
         ),
         "url_mes_seguinte": _url_da_rotina(
-            request.user, dono, mes=mes_seguinte
+            request.user, dono, mes=mes_seguinte, ano_metas=ano_metas
         ),
-        "url_historico": _url_da_rotina(request.user, dono, mes=mes_atual),
+        "url_historico": _url_da_rotina(
+            request.user, dono, mes=mes_atual, ano_metas=ano_metas
+        ),
         "semanas": semanas,
+        "metas_anuais": metas_anuais,
+        "metas_total": len(metas_anuais),
+        "metas_concluidas": metas_concluidas,
+        "ano_metas": ano_metas,
+        "ano_metas_atual": ano_metas_atual,
+        "url_ano_metas_anterior": url_ano_metas_anterior,
+        "url_ano_metas_seguinte": url_ano_metas_seguinte,
+        "url_ano_metas_atual": url_ano_metas_atual,
+        "form_meta": form_meta if form_meta is not None else MetaAnualForm(),
     }
 
 
@@ -1954,6 +2044,185 @@ def excluir_tarefa(request, pk):
     tarefa.delete()
     messages.success(request, f"Tarefa excluída: {titulo}")
     return redirect(_url_da_rotina(request.user, dono))
+
+
+@login_required
+@require_POST
+def criar_meta_anual(request):
+    """Cria uma meta anual no perfil e ano selecionados (G9)."""
+    perfis_visiveis = perfis_reais()
+    dono = request.user
+    perfil_pedido = request.POST.get("perfil", "").strip()
+    if perfil_pedido and perfil_pedido != str(request.user.pk):
+        if not perfil_pedido.isdigit():
+            raise Http404("Perfil não encontrado.")
+        dono = next(
+            (
+                pessoa
+                for pessoa in perfis_visiveis
+                if pessoa.pk == int(perfil_pedido)
+            ),
+            None,
+        )
+        if dono is None:
+            raise Http404("Perfil não encontrado.")
+
+    ano_pedido = request.POST.get("ano", "").strip()
+    if not ano_pedido:
+        ano = timezone.localdate().year
+    elif ano_pedido.isdigit() and 2000 <= int(ano_pedido) <= 2100:
+        ano = int(ano_pedido)
+    else:
+        messages.error(request, "Ano inválido para a meta.")
+        return redirect(_url_da_rotina(request.user, dono))
+
+    form = MetaAnualForm(request.POST)
+    if form.is_valid():
+        meta = form.save(commit=False)
+        meta.dono = dono
+        meta.ano = ano
+        meta.save()
+        if dono.pk == request.user.pk:
+            messages.success(request, f"Meta criada: {meta.titulo}")
+        else:
+            messages.success(
+                request,
+                f"Meta criada para {_nome_de_perfil(dono)}: {meta.titulo}",
+            )
+        return redirect(
+            f"{_url_da_rotina(request.user, dono, ano_metas=ano)}#metas-anuais"
+        )
+
+    contexto = _contexto_rotina(
+        request,
+        dono,
+        dia_pedido=_data_da_querystring(request),
+        perfis_visiveis=perfis_visiveis,
+        ano_metas=ano,
+        form_meta=form,
+    )
+    return _com_vary_htmx(render(request, "rotina.html", contexto, status=400))
+
+
+def _parametros_contexto_meta(request, meta):
+    """Lê `dia` opcional enviado pelo check da meta para preservar o painel."""
+    valor_dia = request.POST.get("dia", "").strip()
+    dia_pedido = None
+    if valor_dia:
+        try:
+            lido = date.fromisoformat(valor_dia)
+            if lido <= timezone.localdate():
+                dia_pedido = lido if lido != timezone.localdate() else None
+        except ValueError:
+            pass
+    return dia_pedido
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def concluir_meta_anual(request, pk):
+    """Marca a meta anual de um perfil real como concluída (idempotente)."""
+    perfis_visiveis = perfis_reais()
+    meta = _meta_gerenciavel(pk, travar=True, perfis=perfis_visiveis)
+    criada = not meta.concluida
+    if criada:
+        meta.concluida = True
+        meta.concluida_em = timezone.now()
+        meta.save(update_fields=["concluida", "concluida_em"])
+
+    if _eh_htmx_painel_rotina(request):
+        dia_pedido = _parametros_contexto_meta(request, meta)
+        contexto = _contexto_rotina(
+            request,
+            meta.dono,
+            dia_pedido=dia_pedido,
+            perfis_visiveis=perfis_visiveis,
+            ano_metas=meta.ano,
+        )
+        return _com_vary_htmx(render(request, "_painel_rotina.html", contexto))
+
+    if criada:
+        messages.success(request, f"Meta concluída: {meta.titulo}")
+    else:
+        messages.info(request, "Esta meta já estava concluída.")
+    return redirect(
+        f"{_url_da_rotina(request.user, meta.dono, ano_metas=meta.ano)}#metas-anuais"
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def desfazer_conclusao_meta_anual(request, pk):
+    """Desmarca a conclusão de uma meta anual (idempotente)."""
+    perfis_visiveis = perfis_reais()
+    meta = _meta_gerenciavel(pk, travar=True, perfis=perfis_visiveis)
+    alterada = meta.concluida
+    if alterada:
+        meta.concluida = False
+        meta.concluida_em = None
+        meta.save(update_fields=["concluida", "concluida_em"])
+
+    if _eh_htmx_painel_rotina(request):
+        dia_pedido = _parametros_contexto_meta(request, meta)
+        contexto = _contexto_rotina(
+            request,
+            meta.dono,
+            dia_pedido=dia_pedido,
+            perfis_visiveis=perfis_visiveis,
+            ano_metas=meta.ano,
+        )
+        return _com_vary_htmx(render(request, "_painel_rotina.html", contexto))
+
+    if alterada:
+        messages.success(request, f"Meta reaberta: {meta.titulo}")
+    else:
+        messages.info(request, "Esta meta já estava em aberto.")
+    return redirect(
+        f"{_url_da_rotina(request.user, meta.dono, ano_metas=meta.ano)}#metas-anuais"
+    )
+
+
+@login_required
+def editar_meta_anual(request, pk):
+    """Edita título e descrição de uma meta anual de perfil real (G9)."""
+    meta = _meta_gerenciavel(pk)
+    form = MetaAnualForm(request.POST or None, instance=meta)
+    if request.method == "POST" and form.is_valid():
+        meta = form.save()
+        messages.success(request, f"Meta atualizada: {meta.titulo}")
+        return redirect(
+            f"{_url_da_rotina(request.user, meta.dono, ano_metas=meta.ano)}#metas-anuais"
+        )
+    return render(
+        request,
+        "editar_meta_anual.html",
+        {
+            "form": form,
+            "meta": meta,
+            "url_voltar": (
+                f"{_url_da_rotina(request.user, meta.dono, ano_metas=meta.ano)}"
+                "#metas-anuais"
+            ),
+        },
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def excluir_meta_anual(request, pk):
+    """Exclui uma meta anual de um perfil real (G9)."""
+    meta = _meta_gerenciavel(pk)
+    dono = meta.dono
+    ano = meta.ano
+    titulo = meta.titulo
+    meta.delete()
+    messages.success(request, f"Meta excluída: {titulo}")
+    return redirect(
+        f"{_url_da_rotina(request.user, dono, ano_metas=ano)}#metas-anuais"
+    )
 
 
 from .pluggy_api import ErroConfiguracaoPluggy, ler_conexoes_pluggy

@@ -2174,3 +2174,52 @@ html {
     display: none;
   }
 }
+
+/* Metas anuais (2026-12-26): ocupam a largura inteira no fim da rotina. */
+.metas-anuais {
+  grid-column: 1 / -1;
+}
+
+.metas-cabecalho .acao {
+  display: inline-block;
+  margin-top: 0.25rem;
+}
+
+.meta-anual .check-tarefa {
+  align-items: flex-start;
+  padding: 0.25rem 0;
+}
+
+.meta-anual .check-tarefa input[type="checkbox"] {
+  margin-top: 0.125rem;
+}
+
+.meta-rotulo {
+  align-items: flex-start;
+}
+
+.meta-conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1875rem;
+  min-width: 0;
+}
+
+.meta-descricao {
+  color: var(--texto-medio);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.meta-data {
+  color: var(--texto-suave);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tarefa-concluida .meta-descricao {
+  color: var(--texto-suave);
+}

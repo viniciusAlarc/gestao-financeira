@@ -19,6 +19,7 @@ from .models import (
     Destinacao,
     EntradaFixa,
     GastoFixo,
+    MetaAnual,
     Movimento,
     NaturezaGasto,
     Tarefa,
@@ -610,3 +611,40 @@ class NomePerfilForm(forms.Form):
         if not nome:
             raise forms.ValidationError("Informe um nome de exibição.")
         return nome
+
+
+class MetaAnualForm(forms.ModelForm):
+    """Título e descrição opcional da meta anual; dono e ano vêm do perfil/ano selecionado."""
+
+    class Meta:
+        model = MetaAnual
+        fields = ["titulo", "descricao"]
+        labels = {
+            "titulo": "Meta",
+            "descricao": "Descrição (opcional)",
+        }
+        widgets = {
+            "titulo": forms.TextInput(
+                attrs={
+                    "class": "campo",
+                    "autocomplete": "off",
+                    "placeholder": "Ex.: ler 12 livros",
+                }
+            ),
+            "descricao": forms.Textarea(
+                attrs={
+                    "class": "campo",
+                    "rows": 2,
+                    "placeholder": "Ex.: um por mês, anotar os principais pontos",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for nome in ("titulo", "descricao"):
+            campo = self[nome]
+            if campo.errors:
+                campo.field.widget.attrs["aria-describedby"] = (
+                    f"{campo.auto_id}_error"
+                )

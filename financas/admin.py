@@ -12,6 +12,7 @@ from .models import (
     Destinacao,
     EntradaFixa,
     GastoFixo,
+    MetaAnual,
     Movimento,
     PlanoDestinacao,
     Previsto,
@@ -126,6 +127,13 @@ class ConclusaoTarefaAdmin(admin.ModelAdmin):
     list_display = ("tarefa", "data", "concluida_em")
     list_filter = ("data", "tarefa__dono")
     date_hierarchy = "data"
+
+
+@admin.register(MetaAnual)
+class MetaAnualAdmin(admin.ModelAdmin):
+    list_display = ("titulo", "ano", "dono", "concluida", "concluida_em")
+    list_filter = ("ano", "concluida", "dono")
+    search_fields = ("titulo", "descricao")
 
 
 @admin.register(Previsto)

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block titulo %}Editar meta{% endblock %}
+
+{% block conteudo %}
+<h1 class="titulo-pagina">Editar meta de {{ meta.ano }}</h1>
+
+<form method="post" class="formulario-rapido">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.titulo.id_for_label }}">{{ form.titulo.label }}</label>
+  {{ form.titulo }}
+  {% if form.titulo.errors %}<p class="erro" id="{{ form.titulo.auto_id }}_error" role="alert">{{ form.titulo.errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.descricao.id_for_label }}">{{ form.descricao.label }}</label>
+  {{ form.descricao }}
+  {% if form.descricao.errors %}<p class="erro" id="{{ form.descricao.auto_id }}_error" role="alert">{{ form.descricao.errors|join:" " }}</p>{% endif %}
+  <button type="submit" class="botao-primario">Salvar meta</button>
+</form>
+
+<details class="zona-perigo">
+  <summary>Excluir meta</summary>
+  <p class="ajuda">A meta anual de {{ meta.ano }} será apagada.</p>
+  <form method="post" action="{% url 'financas:excluir_meta_anual' meta.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="botao-perigo">Excluir meta</button>
+  </form>
+</details>
+
+<p class="voltar"><a href="{{ url_voltar }}">Voltar para a rotina</a></p>
+{% endblock %}

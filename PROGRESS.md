@@ -3,6 +3,21 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-26 — Gestão pelo Muse e sugestões com aprovação
+
+- Vinícius escolheu a opção B. O Muse consulta lançamentos e mantém a categorização dos pendentes pelo conector específico. Sugestões próprias aguardam autorização na conversa. Pedidos diretos seguem o guia, com confirmação adicional para exclusões, desativações, saldo inicial e operações em massa.
+- GET e POST em `/api/muse/management/` com credencial exclusiva. Contas, categorias, recorrências, parcelas, destinações, planos, nomes de perfis e metas anuais quando instaladas. Previsto aberto → ignorado registra o check e o valor variável. Ignorado → aberto limpa o valor. Pago vinculado a lançamento fica bloqueado.
+- Prévia assinada por dez minutos. O Muse verifica o consentimento no WhatsApp. A API valida o pedido assinado e o estado incluído na prévia. Nenhuma escrita em Movimento pelo novo conector.
+- Suíte com hash rápido para teste passou de 524 para 532 testes, com a mesma falha anterior de consultas da rotina (6 em vez de 5). Oito testes novos passaram. Pacote isolado sobre f296c7e com 521 testes aprovados e um de metas omitido por ausência do recurso.
+- **Falta conferir na vila** após publicação e configuração do conector (P2-27).
+
+## 2026-12-26 — Metas anuais na tela de rotina
+
+- Adicionado o modelo `MetaAnual` (`financas/models.py`) e a migration `financas/migrations/0015_metaanual.py` (aplicada no `db.sqlite3` local em 26/12 com autorização do dono; falta aplicar no servidor).
+- Decisões confirmadas com o usuário: metas **por perfil real** (os dois perfis podem gerenciar; usuário técnico responde 404 — G9), **separadas por ano** (navegação por ano com `?ano_metas=AAAA`), com **título e descrição opcional**, check de concluída sem expirar nem zerar, edição e exclusão.
+- Rotas, views (`criar_meta_anual`, `concluir_meta_anual`, `desfazer_conclusao_meta_anual`, `editar_meta_anual`, `excluir_meta_anual`), `MetaAnualForm`, `MetaAnualAdmin`, seção no final de `_painel_rotina.html`, `templates/editar_meta_anual.html` e estilos no `app.css` (seguindo G19).
+- Suíte de rotina e metas anuais: 107 testes na linha de base, todos verdes; **117 testes passaram** após a entrega (incluindo os 10 novos em `financas/test_metas_anuais.py`). Conferido na vila pelo usuário em 26/12/2026.
+
 ## 2026-12-26 — Gasto pontual pela opção parcelada
 
 - Vinícius decidiu retirar o cadastro avulso da aba Mês. Gasto parcelado abre com quantidade 1 e explica o uso para um único vencimento. Os avulsos existentes continuam na lista e nos totais.

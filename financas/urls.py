@@ -5,11 +5,13 @@ from django.urls import path
 
 from . import views
 from .muse_categorias import categorizar_muse
+from .muse_gestao import gestao_muse
 from .muse_rotina import rotina_muse
 
 app_name = "financas"
 
 urlpatterns = [
+    path("api/muse/management/", gestao_muse, name="muse_management"),
     path("api/muse/categorization/", categorizar_muse, name="muse_categorization"),
     path("api/muse/routine/", rotina_muse, name="muse_routine"),
     path("", views.inicio, name="inicio"),
@@ -82,6 +84,31 @@ urlpatterns = [
         "rotina/<int:pk>/excluir/",
         views.excluir_tarefa,
         name="excluir_tarefa",
+    ),
+    path(
+        "rotina/metas/",
+        views.criar_meta_anual,
+        name="criar_meta_anual",
+    ),
+    path(
+        "rotina/metas/<int:pk>/concluir/",
+        views.concluir_meta_anual,
+        name="concluir_meta_anual",
+    ),
+    path(
+        "rotina/metas/<int:pk>/desfazer/",
+        views.desfazer_conclusao_meta_anual,
+        name="desfazer_conclusao_meta_anual",
+    ),
+    path(
+        "rotina/metas/<int:pk>/editar/",
+        views.editar_meta_anual,
+        name="editar_meta_anual",
+    ),
+    path(
+        "rotina/metas/<int:pk>/excluir/",
+        views.excluir_meta_anual,
+        name="excluir_meta_anual",
     ),
     path(
         "tarefas/importar-pluggy/",

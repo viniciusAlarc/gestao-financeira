@@ -189,4 +189,100 @@
   </ul>
 </section>
 </div>
+
+<section class="lista-mes metas-anuais" id="metas-anuais" aria-labelledby="titulo-metas-anuais">
+  <div class="historico-cabecalho metas-cabecalho">
+    <div>
+      <h2 class="subtitulo" id="titulo-metas-anuais">Metas anuais</h2>
+      <p class="mes-atual">
+        {{ ano_metas }}
+        {% if metas_total %}
+          · <strong>{{ metas_concluidas }} de {{ metas_total }}</strong> {% if metas_total == 1 %}concluída{% else %}concluídas{% endif %}
+        {% endif %}
+      </p>
+      {% if ano_metas != ano_metas_atual %}
+      <a class="acao" href="{{ url_ano_metas_atual }}" hx-get="{{ url_ano_metas_atual }}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-push-url="true">Voltar para {{ ano_metas_atual }}</a>
+      {% endif %}
+    </div>
+    <nav class="mes-controle" aria-label="Navegação de ano das metas">
+      {% if url_ano_metas_anterior %}
+      <a class="mes-seta" href="{{ url_ano_metas_anterior }}" hx-get="{{ url_ano_metas_anterior }}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-push-url="true" aria-label="Ano anterior"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></a>
+      {% else %}
+      <span class="mes-seta desabilitada" aria-disabled="true" aria-label="Ano anterior indisponível"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-esq"/></svg></span>
+      {% endif %}
+      {% if url_ano_metas_seguinte %}
+      <a class="mes-seta" href="{{ url_ano_metas_seguinte }}" hx-get="{{ url_ano_metas_seguinte }}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-push-url="true" aria-label="Próximo ano"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg></a>
+      {% else %}
+      <span class="mes-seta desabilitada" aria-disabled="true" aria-label="Próximo ano indisponível"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-dir"/></svg></span>
+      {% endif %}
+    </nav>
+  </div>
+
+  <p class="historico-nota">Metas de {{ ano_metas }} para concluir ao longo do ano. Elas não expiram nem zeram.</p>
+
+  {% if metas_anuais %}
+  <ul class="movimentos lista-tarefas lista-metas">
+    {% for meta in metas_anuais %}
+    <li class="movimento-compacto tarefa meta-anual{% if meta.concluida %} tarefa-concluida{% endif %}">
+      {% if meta.concluida %}
+      <form method="post" action="{% url 'financas:desfazer_conclusao_meta_anual' meta.pk %}" hx-post="{% url 'financas:desfazer_conclusao_meta_anual' meta.pk %}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-trigger="change" class="check-tarefa">
+        {% csrf_token %}
+        {% if not eh_hoje %}<input type="hidden" name="dia" value="{{ dia_selecionado|date:'Y-m-d' }}">{% endif %}
+        <input type="checkbox" id="meta-{{ meta.pk }}" checked aria-label="Desmarcar meta: {{ meta.titulo }}">
+        <label for="meta-{{ meta.pk }}" class="check-tarefa-rotulo meta-rotulo">
+          <span class="meta-conteudo">
+            <span class="movimento-descricao">{{ meta.titulo }}</span>
+            {% if meta.descricao %}<span class="meta-descricao">{{ meta.descricao }}</span>{% endif %}
+            {% if meta.concluida_em %}<span class="meta-data">Concluída em {{ meta.concluida_em|date:"d/m/Y" }}</span>{% endif %}
+          </span>
+        </label>
+        <noscript><button type="submit" class="acao">Desmarcar</button></noscript>
+      </form>
+      {% else %}
+      <form method="post" action="{% url 'financas:concluir_meta_anual' meta.pk %}" hx-post="{% url 'financas:concluir_meta_anual' meta.pk %}" hx-target="#painel-rotina" hx-swap="outerHTML" hx-trigger="change" class="check-tarefa">
+        {% csrf_token %}
+        {% if not eh_hoje %}<input type="hidden" name="dia" value="{{ dia_selecionado|date:'Y-m-d' }}">{% endif %}
+        <input type="checkbox" id="meta-{{ meta.pk }}" aria-label="Concluir meta: {{ meta.titulo }}">
+        <label for="meta-{{ meta.pk }}" class="check-tarefa-rotulo meta-rotulo">
+          <span class="meta-conteudo">
+            <span class="movimento-descricao">{{ meta.titulo }}</span>
+            {% if meta.descricao %}<span class="meta-descricao">{{ meta.descricao }}</span>{% endif %}
+          </span>
+        </label>
+        <noscript><button type="submit" class="acao">Concluir</button></noscript>
+      </form>
+      {% endif %}
+      <a class="acao" href="{% url 'financas:editar_meta_anual' meta.pk %}" aria-label="Editar meta {{ meta.titulo }}">Editar</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">
+    {% if outro_perfil %}
+      {{ nome_perfil_visto }} ainda não tem metas para {{ ano_metas }}.
+    {% else %}
+      Nenhuma meta para {{ ano_metas }} ainda.
+    {% endif %}
+  </p>
+  {% endif %}
+
+  {% if form_meta %}
+  <details class="form-novo"{% if form_meta.errors %} open{% endif %}>
+    <summary class="acao">+ Nova meta</summary>
+    <form method="post" action="{% url 'financas:criar_meta_anual' %}" class="formulario-rapido">
+      {% csrf_token %}
+      <input type="hidden" name="perfil" value="{{ perfil_visto.pk }}">
+      <input type="hidden" name="ano" value="{{ ano_metas }}">
+      {% if form_meta.non_field_errors %}<p class="erro" role="alert">{{ form_meta.non_field_errors|join:" " }}</p>{% endif %}
+      <label for="{{ form_meta.titulo.id_for_label }}">{{ form_meta.titulo.label }}</label>
+      {{ form_meta.titulo }}
+      {% if form_meta.titulo.errors %}<p class="erro" id="{{ form_meta.titulo.auto_id }}_error" role="alert">{{ form_meta.titulo.errors|join:" " }}</p>{% endif %}
+      <label for="{{ form_meta.descricao.id_for_label }}">{{ form_meta.descricao.label }}</label>
+      {{ form_meta.descricao }}
+      {% if form_meta.descricao.errors %}<p class="erro" id="{{ form_meta.descricao.auto_id }}_error" role="alert">{{ form_meta.descricao.errors|join:" " }}</p>{% endif %}
+      <button type="submit" class="botao-primario">Adicionar meta</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
 </div>

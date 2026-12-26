@@ -686,3 +686,41 @@ class ConclusaoTarefa(models.Model):
 
     def __str__(self) -> str:
         return f"{self.tarefa.titulo} · {self.data:%d/%m/%Y}"
+
+
+class MetaAnual(models.Model):
+    """Meta anual de um perfil (2026-12-26).
+
+    Fica no final da tela de rotina, separada por ano (ex.: 2026, 2027).
+    Não expira nem zera automaticamente: ao concluir, marca `concluida=True`
+    e registra `concluida_em`, podendo ser desmarcada a qualquer momento.
+    """
+
+    dono = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="metas_anuais",
+        verbose_name="dono",
+    )
+    ano = models.PositiveSmallIntegerField(
+        "ano",
+        validators=[MinValueValidator(2000), MaxValueValidator(2100)],
+    )
+    titulo = models.CharField("título", max_length=120)
+    descricao = models.TextField("descrição", blank=True)
+    concluida = models.BooleanField("concluída", default=False)
+    concluida_em = models.DateTimeField("concluída em", null=True, blank=True)
+    criada_em = models.DateTimeField("criada em", auto_now_add=True)
+
+    class Meta:
+        ordering = ["concluida", "id"]
+        verbose_name = "meta anual"
+        verbose_name_plural = "metas anuais"
+        indexes = [
+            models.Index(
+                fields=["dono", "ano"], name="meta_anual_dono_ano_idx"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.ano} · {self.titulo}"

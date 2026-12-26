@@ -39,12 +39,14 @@
 | P2-24 | 👤 | Publicar o endpoint `GET /api/muse/financial-summary/` no PythonAnywhere, gerar e colocar `MUSE_TOKEN` no `.env` do servidor e configurar o conector + agendamento semanal no Muse | 2026-12-15 |
 | P2-25 | 👤 | Publicar a ampliação da [rotina do Muse](docs-dev/guias/muse-rotina.md), atualizar as instruções e conferir ontem, os dois perfis e a confirmação de exclusão. Integração original já validada. | 23/12/2026 |
 | P2-26 | 👤 | Publicar e configurar a [categorização pelo Muse](docs-dev/guias/muse-categorias.md), testar caso claro e ambíguo no WhatsApp e ativar a consulta diária. | 23/12/2026 |
+| P2-27 | 👤 | Publicar a [gestão pelo Muse](docs-dev/guias/muse-gestao.md), ativar a credencial exclusiva e validar propostas e confirmações na conversa privada. | 26/12/2026 |
 
 ## P3 — Médio
 
 | ID  | Dono | Item        | Aberto em |
 | --- | ---- | ----------- | --------- |
 | Contas e parcelas | 👤 | Conferir no celular a leitura dos saldos, a conta em Lançamentos e o cadastro parcelado na aba Mês. | 26/12/2026 |
+| Metas anuais | 👤 | No deploy, aplicar a migration `0015_metaanual` no servidor (validado localmente em 26/12). | 26/12/2026 |
 
 ## P4 — Baixo / melhoria
 
