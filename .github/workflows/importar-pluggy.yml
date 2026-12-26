@@ -2,9 +2,11 @@ name: Importar Pluggy
 
 on:
   schedule:
-    # Duas vezes por dia: 10:00 e 19:00 UTC (07:00 e 16:00 em Brasília).
-    # O MeuPluggy atualiza a cada 24h; as duas execuções reduzem a espera.
-    - cron: "0 10,19 * * *"
+    # Quatro vezes por dia: 01:00, 10:00, 15:00 e 20:00 UTC
+    # (22:00, 07:00, 12:00 e 17:00 em Brasília).
+    # O Pluggy Passport atualiza cada banco a cada ~24h em horários próprios;
+    # rodar 4x/dia reduz o atraso entre a atualização na Pluggy e o app.
+    - cron: "0 1,10,15,20 * * *"
   workflow_dispatch:
 
 jobs:
@@ -13,6 +15,6 @@ jobs:
     steps:
       - name: Chamar o endpoint do app
         run: |
-          curl -fsS --max-time 300 -X POST \
+          curl --fail-with-body -sS --max-time 300 -X POST \
             "https://viniciusapps.pythonanywhere.com/tarefas/importar-pluggy/" \
             -H "X-Import-Token: ${{ secrets.IMPORT_TOKEN }}"

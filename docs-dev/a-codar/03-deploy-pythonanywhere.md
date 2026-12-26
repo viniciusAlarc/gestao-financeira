@@ -186,8 +186,8 @@ PythonAnywhere, então o próprio app fala direto com a API:
 - **Rota `POST /atualizar-pluggy/` (sem botão desde 16/12/2026):** executa `POST /atualizar-pluggy/`, que executa
   `importar_pluggy` (últimos 7 dias) para todas as conexões de `PLUGGY_CONEXOES` (ou para
   `IMPORT_CONTA`, no modo legado de 1 conta) e volta para o Início com a confirmação.
-- **Rotina automática 2x ao dia:** o workflow `.github/workflows/importar-pluggy.yml` (10:00 e
-  19:00 UTC, ou à mão por `workflow_dispatch`) faz `POST /tarefas/importar-pluggy/` com o header
+- **Rotina automática 4x ao dia:** o workflow `.github/workflows/importar-pluggy.yml` (01:00, 10:00,
+  15:00 e 20:00 UTC — 22:00, 07:00, 12:00 e 17:00 em Brasília — ou à mão por `workflow_dispatch`) faz `POST /tarefas/importar-pluggy/` com o header
   `X-Import-Token` igual a `IMPORT_TOKEN`.
 - **No `.env` do servidor:** `PLUGGY_CONEXOES=vinicius,kethlen` + `PLUGGY_<NOME>_CLIENT_ID`,
   `PLUGGY_<NOME>_CLIENT_SECRET`, `PLUGGY_<NOME>_ITEM_ID`, `PLUGGY_<NOME>_CONTA` (e opcional
