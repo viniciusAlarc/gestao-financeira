@@ -53,14 +53,73 @@ class RotinaMuseTests(TestCase):
         self.assertEqual(len(tarefas), 2)
         self.assertFalse(ConclusaoTarefa.objects.exists())
 
+    def test_ontem_e_passado_sem_afetar_hoje(self):
+        Tarefa.objects.filter(pk=self.a.pk).update(criada_em=timezone.now() - timedelta(days=15))
+        for dias in (1, 10):
+            dia = self.hoje - timedelta(days=dias)
+            self.assertEqual(self.concluir([self.a.pk], dia).status_code, 200)
+            self.assertTrue(ConclusaoTarefa.objects.filter(tarefa=self.a, data=dia).exists())
+        self.assertFalse(ConclusaoTarefa.objects.filter(data=self.hoje).exists())
+
     def test_entradas_invalidas(self):
         self.assertEqual(self.client.get(self.url, {"date": "inválida"}).status_code, 400)
-        self.assertEqual(self.concluir([self.a.pk], self.hoje - timedelta(days=1)).status_code, 400)
+        self.assertEqual(self.concluir([self.a.pk], self.hoje - timedelta(days=1)).status_code, 404)
         for ids in ([], [True], ["1"], None):
             self.assertEqual(self.concluir(ids).status_code, 400)
         self.assertEqual(self.client.post(self.url, {}, content_type="application/json").status_code, 400)
         self.assertEqual(self.client.delete(self.url).status_code, 405)
         self.assertFalse(ConclusaoTarefa.objects.exists())
+
+    def enviar(self, action, **dados):
+        return self.client.post(self.url, {"action": action, **dados}, content_type="application/json")
+
+    def test_outro_perfil_e_desmarcar_ontem(self):
+        Tarefa.objects.filter(pk=self.outra.pk).update(criada_em=timezone.now() - timedelta(days=2))
+        dados = dict(profile_id=self.outra.dono_id, task_ids=[self.outra.pk],
+                     date=str(self.hoje - timedelta(days=1)))
+        self.assertEqual(self.enviar("complete", **dados).status_code, 200)
+        self.assertEqual(self.concluir([self.a.pk]).status_code, 200)
+        for _ in range(2):
+            self.assertEqual(self.enviar("uncomplete", **dados).status_code, 200)
+        self.assertEqual(ConclusaoTarefa.objects.get().tarefa, self.a)
+        self.assertEqual(self.enviar("uncomplete", **(dados | {"date": "inválida"})).status_code, 400)
+
+    def test_cadastrar_editar_e_listar_outro_perfil(self):
+        perfil = {"profile_id": self.outra.dono_id}
+        resposta = self.enviar("create", **perfil, title="Estudar", weekdays=[0, 3], time="12:30")
+        self.assertEqual(resposta.status_code, 201, resposta.content)
+        pk = resposta.json()["id"]
+        editada = self.enviar("update", **perfil, task_id=pk, title="Revisar").json()
+        self.assertEqual(editada, dict(id=pk, title="Revisar", weekdays=[0, 3], time="12:30:00"))
+        lista = self.client.get(self.url, {**perfil, "scope": "all"}).json()
+        self.assertIn(editada, lista["tasks"])
+        self.assertEqual(len(lista["profiles"]), 2)
+        self.assertEqual(self.enviar("update", **perfil, task_id=pk, time=None).json()["time"], None)
+        self.assertEqual(self.enviar("create", title="Teste", weekdays=[]).status_code, 400)
+        self.assertEqual(self.enviar("update", **perfil, task_id=pk, weekdays=[7]).status_code, 400)
+
+    def test_exclusao_exige_confirmacao_atual(self):
+        alvo = {"task_id": self.a.pk}
+        self.concluir([self.a.pk])
+        previa = self.enviar("prepare_delete", **alvo).json()
+        self.assertEqual(previa["completions"], 1)
+        self.assertEqual(self.enviar("delete", **alvo).status_code, 400)
+        self.enviar("update", **alvo, title="Mudou")
+        self.assertEqual(self.enviar("delete", **alvo, confirmation=previa["confirmation"]).status_code, 400)
+        self.assertTrue(ConclusaoTarefa.objects.exists())
+        codigo = self.enviar("prepare_delete", **alvo).json()["confirmation"]
+        self.assertEqual(self.enviar("delete", **alvo, confirmation=codigo).status_code, 200)
+        self.assertFalse(Tarefa.objects.filter(pk=self.a.pk).exists())
+        self.assertFalse(ConclusaoTarefa.objects.exists())
+
+    def test_escopo_e_perfil_inativo(self):
+        for acao in ("update", "prepare_delete", "delete"):
+            self.assertEqual(self.enviar(acao, task_id=self.outra.pk).status_code, 404)
+        outro = self.outra.dono
+        outro.is_active = False
+        outro.save()
+        self.assertEqual(self.client.get(self.url, {"profile_id": outro.pk}).status_code, 404)
+        self.assertEqual(self.enviar("create", profile_id=outro.pk, title="X", weekdays=[1]).status_code, 404)
 
     def test_acesso_separado(self):
         for header in ("", "Bearer teste-leitura"):

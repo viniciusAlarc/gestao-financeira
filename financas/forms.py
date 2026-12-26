@@ -21,7 +21,6 @@ from .models import (
     GastoFixo,
     Movimento,
     NaturezaGasto,
-    Previsto,
     Tarefa,
     TipoValor,
 )
@@ -269,6 +268,31 @@ class GastoFixoForm(forms.ModelForm):
         )
 
 
+class GastoParceladoForm(GastoFixoForm):
+    quantidade = forms.IntegerField(
+        label="Quantidade de parcelas", min_value=1, initial=1,
+        help_text="Para um gasto único, mantenha 1.",
+        widget=forms.NumberInput(attrs={"class": "campo", "inputmode": "numeric"}),
+    )
+
+    class Meta(GastoFixoForm.Meta):
+        fields = ["descricao", "valor", "quantidade", "dia_vencimento", "categoria"]
+
+    def __init__(self, *args, mes, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["valor"].label = "Valor da parcela"
+        self.meses_disponiveis = (9999 - mes.year) * 12 + 12 - mes.month
+
+    def clean(self):
+        dados = super().clean()
+        quantidade = dados.get("quantidade")
+        if quantidade and quantidade > self.meses_disponiveis:
+            self.add_error("quantidade", "A última parcela ultrapassa o calendário.")
+        elif quantidade and len(dados.get("descricao", "") + f" · {quantidade}/{quantidade}") > 120:
+            self.add_error("descricao", "Encurte a descrição para caber a numeração das parcelas.")
+        return dados
+
+
 class GastoVariavelForm(GastoFixoForm):
     """Cadastro do gasto mensal variável: valor estimado, dia opcional e check com valor."""
 
@@ -514,46 +538,6 @@ class CategoriaEdicaoForm(forms.ModelForm):
                 "Já existe uma categoria com esse nome e tipo."
             )
         return nome
-
-
-class PrevistoForm(forms.ModelForm):
-    descricao = forms.CharField(
-        label="Descrição",
-        max_length=120,
-        widget=forms.TextInput(attrs={"class": "campo"}),
-    )
-    vencimento = forms.DateField(
-        label="Vencimento",
-        widget=forms.DateInput(attrs={"class": "campo", "type": "date"}),
-    )
-    valor = ValorBrasileiroField(
-        label="Valor",
-        max_digits=15,
-        decimal_places=2,
-        min_value=Decimal("0.01"),
-        widget=forms.TextInput(
-            attrs={
-                "class": "campo",
-                "inputmode": "decimal",
-                "autocomplete": "off",
-                "placeholder": "0,00",
-            }
-        ),
-    )
-
-    class Meta:
-        model = Previsto
-        fields = ["descricao", "vencimento", "valor", "categoria"]
-        labels = {"categoria": "Categoria"}
-        widgets = {"categoria": forms.Select(attrs={"class": "campo"})}
-
-    def __init__(self, *args, categorias_prontas=None, **kwargs):
-        super().__init__(*args, **kwargs)
-        _opcoes_de_categoria(
-            self.fields["categoria"],
-            Categoria.objects.filter(ativa=True, tipo=TipoValor.DESPESA),
-            lista_pronta=categorias_prontas,
-        )
 
 
 class TarefaForm(forms.ModelForm):

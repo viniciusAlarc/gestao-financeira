@@ -261,7 +261,7 @@ class EdicaoDoCadastroTests(BaseGastosFixos):
 
 
 class PrevistoAvulsoTests(BaseGastosFixos):
-    def test_previsto_avulso_continua_funcionando(self):
+    def test_cadastro_avulso_antigo_nao_cria_previsto(self):
         resposta = self.client.post(
             self.url,
             {
@@ -271,12 +271,8 @@ class PrevistoAvulsoTests(BaseGastosFixos):
                 "categoria": self.despesa.pk,
             },
         )
-        self.assertRedirects(resposta, self.url)
-        previsto = Previsto.objects.get()
-        self.assertIsNone(previsto.fixo)
-        self.assertIsNone(previsto.competencia)
-        self.assertEqual(previsto.descricao, "Conserto")
-        self.assertFalse(GastoFixo.objects.exists())
+        self.assertEqual(resposta.status_code, 200)
+        self.assertFalse(Previsto.objects.exists())
 
 
 class TotalDosFixosTests(BaseGastosFixos):

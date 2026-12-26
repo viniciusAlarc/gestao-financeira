@@ -63,6 +63,18 @@ class BaseInicio(TestCase):
 class SaldoContasAtivasTests(BaseInicio):
     """Decisão do dono em 2026-11-29: o saldo do Início soma só contas ativas."""
 
+    def test_saldo_detalhado_e_origem_do_lancamento(self):
+        outra = Conta.objects.create(nome="Banco teste", saldo_inicial=10)
+        movimento = self.lancar(self.categoria, "25")
+        movimento.conta = outra
+        movimento.save()
+        resposta = self.abrir()
+        self.assertContains(resposta, "Carteira · R$ 100,00")
+        self.assertContains(resposta, "Banco teste · -R$ 15,00")
+        self.assertEqual(resposta.context["saldo"], 85)
+        self.assertContains(self.client.get(reverse("financas:lancamentos")),
+                            "Lançado por teste · Banco teste")
+
     def test_saldo_ignora_conta_desativada(self):
         antiga = Conta.objects.create(
             nome="Antiga",

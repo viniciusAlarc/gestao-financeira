@@ -10,7 +10,7 @@
             <span class="movimento-descricao">{{ m.titulo }}</span>
             <span class="movimento-valor {% if m.tipo == 'despesa' %}valor-despesa{% else %}valor-receita{% endif %}">{% if m.tipo == 'despesa' %}-{% elif m.tipo == 'receita' %}+{% endif %}{{ m.valor|dinheiro }}</span>
           </div>
-          <p class="movimento-meta">{% if m.descricao %}{{ m.categoria_nome }} · {% endif %}Lançado por {{ m.criado_por }}</p>
+          <p class="movimento-meta">{% if m.descricao %}{{ m.categoria_nome }} · {% endif %}Lançado por {{ m.criado_por }} · {{ m.conta_nome }}</p>
         </a>
       </li>
       {% endfor %}

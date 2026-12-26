@@ -3,6 +3,38 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-26 — Gasto pontual pela opção parcelada
+
+- Vinícius decidiu retirar o cadastro avulso da aba Mês. Gasto parcelado abre com quantidade 1 e explica o uso para um único vencimento. Os avulsos existentes continuam na lista e nos totais.
+- Suíte com hash rápido de teste passou de 513 para 514 testes, incluindo o mês seguinte à parcela única e a validação acessível. Falta conferir na vila.
+
+## 2026-12-26 — Pluggy multi-conta validada em produção e rotina 4x ao dia
+
+**Pedido do dono:** concluir a integração da Pluggy para as duas contas (Vinícius e Kethlen) em produção, publicar a branch na `main` para ativar o GitHub Actions e aumentar a frequência da rotina automática para 4x por dia.
+
+**Mudou:**
+- **Publicação na `main` (24/12, commit `1be1d40`):** merge fast-forward de `refatoracao/integracao-efi-bank` em `main` e push para o remoto, ativando `.github/workflows/importar-pluggy.yml` na branch padrão e removendo o workflow antigo do Efí; servidor PythonAnywhere atualizado para a `main` com migrations `0001`–`0014` aplicadas e `collectstatic` rodado (`P2-22` fechado).
+- **Pluggy multi-conta em produção (25–26/12):** conexões liberadas no Pluggy Passport (Acesso via API) para os dois CPFs, `PLUGGY_CONEXOES` configurado no `.env` do PythonAnywhere, `--dry-run`, importação real, ajuste de `saldo_inicial` nas duas contas ativas e execução do workflow `Importar Pluggy` validada com sucesso (`P2-23` fechado).
+- **Rotina 4x/dia e diagnóstico de erro (`.github/workflows/importar-pluggy.yml`):** cron ajustado de `0 10,19 * * *` (2x/dia) para `0 1,10,15,20 * * *` (07:00, 12:00, 17:00 e 22:00 BRT) e `curl -fsS` trocado por `curl --fail-with-body -sS` para exibir o JSON de erro no log do Actions caso alguma execução falhe.
+- **Docs:** `PENDENCIAS.md`, `AGENTS.md` e `docs-dev/a-codar/03-deploy-pythonanywhere.md` atualizados com o novo agendamento e o fechamento de `P2-22` e `P2-23`.
+
+**Conferido na vila pelo usuário em 26/12/2026.**
+
+## 2026-12-26 — Contas e gastos parcelados
+
+- Início soma os saldos exibidos das contas ativas. Lançamentos mostra a conta ao lado da autoria.
+- Vinícius decidiu em 25/12 que a primeira parcela pertence ao mês aberto. O cadastro cria N previstos avulsos numerados, um por mês, junto aos fixos. Em mês curto vence no último dia e depois volta ao dia escolhido.
+- Aberta → paga retira a parcela de Falta pagar. Paga → aberta a inclui novamente. Ambas preservam o planejado, o saldo e as demais parcelas.
+- Suíte com hash rápido apenas em testes. 509 passaram antes e 513 depois. Sem migração. Falta conferir na vila.
+- Auditoria de regras de 26/12. Corrigidas as instruções antigas do Efí. Referências históricas dos planos antigos preservadas. Próxima auditoria em 26/01/2027.
+
+## 2026-12-25 — Rotina do Muse nos dois perfis
+
+- Vinícius confirmou os testes da integração anterior e autorizou gerenciar tarefas nos dois perfis reais. O perfil configurado continua como padrão. Hoje e qualquer dia passado válido aceitam marcar e desmarcar. Reproduzido o bloqueio de ontem (400) antes de corrigir.
+- GET lista perfis e cadastros. POST cria e edita com TarefaForm. Excluir tarefa e histórico exige prévia assinada de dez minutos e o Muse deve aguardar confirmação explícita na conversa. Desmarcar preserva o cadastro e os demais dias.
+- Testes com dados fictícios passaram antes (504) e depois (509), incluindo os dez da rotina do Muse.
+- **Falta conferir na vila** após atualizar o servidor e o Muse (P2-25). Sem migração.
+
 ## 2026-12-23 — Categorização pelo Muse
 
 - Vinícius aprovou a opção A. O Muse pode consultar descrição, valor, data e tipo dos pendentes, classificar casos claros e perguntar sobre dúvidas. A decisão de confiança fica no conector.

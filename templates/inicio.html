@@ -26,7 +26,11 @@
 <section class="saldo" aria-label="Saldo das contas">
   <h2 class="rotulo-bloco">Saldo das contas</h2>
   <p class="saldo-numero {% if saldo < 0 %}numero-saldo-negativo{% else %}numero-saldo-positivo{% endif %}">{{ saldo|dinheiro }}</p>
-  <p class="nota">Total das contas ativas</p>
+  {% for nome, valor in saldos %}
+    <p class="nota">{{ nome }} · {{ valor|dinheiro }}</p>
+  {% empty %}
+    <p class="nota">Nenhuma conta ativa</p>
+  {% endfor %}
 </section>
 
 <div class="inicio-grade">

@@ -29,8 +29,8 @@
     <div class="adicionar-opcoes">
       {% if pode_criar_entrada %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=entrada#novo">Entrada</a>{% endif %}
       {% if pode_criar %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=fixo#novo">Gasto fixo</a>{% endif %}
+      {% if pode_criar %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=parcelado#novo">Gasto parcelado</a>{% endif %}
       {% if pode_criar %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=variavel#novo">Gasto variável</a>{% endif %}
-      {% if pode_criar %}<a href="?mes={{ mes_atual|date:'Y-m' }}&amp;novo=avulso#novo">Gasto avulso</a>{% endif %}
     </div>
   </details>
   {% endif %}
@@ -62,6 +62,21 @@
     </label>
     {% if form_entrada.ativo.errors %}<p class="erro" id="{{ form_entrada.ativo.auto_id }}_error" role="alert">{{ form_entrada.ativo.errors|join:" " }}</p>{% endif %}
     <button type="submit" class="botao-primario">Adicionar entrada</button>
+  </form>
+</details>
+{% elif form_aberto == "parcelado" and form_parcelado %}
+<details class="form-novo" open id="novo">
+  <summary class="acao">Adicionar gasto parcelado</summary>
+  <form method="post" class="formulario-rapido">
+    {% csrf_token %}
+    <p class="ajuda">Primeira parcela em {{ mes_atual|date:"F \d\e Y" }}. Cada parcela entra nos gastos fixos do mês.</p>
+    {% for campo in form_parcelado %}
+      <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+      {{ campo }}
+      {% if campo.help_text %}<p class="ajuda" id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</p>{% endif %}
+      {% if campo.errors %}<p class="erro" id="{{ campo.auto_id }}_error" role="alert">{{ campo.errors|join:" " }}</p>{% endif %}
+    {% endfor %}
+    <button type="submit" class="botao-primario">Adicionar gasto parcelado</button>
   </form>
 </details>
 {% elif form_aberto == "fixo" and form_fixo %}
@@ -117,28 +132,6 @@
     </label>
     {% if form_variavel.ativo.errors %}<p class="erro" id="{{ form_variavel.ativo.auto_id }}_error" role="alert">{{ form_variavel.ativo.errors|join:" " }}</p>{% endif %}
     <button type="submit" class="botao-primario">Adicionar gasto variável</button>
-  </form>
-</details>
-{% elif form_aberto == "avulso" and form %}
-<details class="form-novo" open id="novo">
-  <summary class="acao">Adicionar gasto fixo avulso</summary>
-  <p class="ajuda">Para um evento único; o normal é lançar direto em Lançamentos.</p>
-  <form method="post" class="formulario-rapido">
-    {% csrf_token %}
-    {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
-    <label for="{{ form.descricao.id_for_label }}">{{ form.descricao.label }}</label>
-    {{ form.descricao }}
-    {% if form.descricao.errors %}<p class="erro" id="{{ form.descricao.auto_id }}_error" role="alert">{{ form.descricao.errors|join:" " }}</p>{% endif %}
-    <label for="{{ form.vencimento.id_for_label }}">{{ form.vencimento.label }}</label>
-    {{ form.vencimento }}
-    {% if form.vencimento.errors %}<p class="erro" id="{{ form.vencimento.auto_id }}_error" role="alert">{{ form.vencimento.errors|join:" " }}</p>{% endif %}
-    <label for="{{ form.valor.id_for_label }}">{{ form.valor.label }}</label>
-    {{ form.valor }}
-    {% if form.valor.errors %}<p class="erro" id="{{ form.valor.auto_id }}_error" role="alert">{{ form.valor.errors|join:" " }}</p>{% endif %}
-    <label for="{{ form.categoria.id_for_label }}">{{ form.categoria.label }}</label>
-    {{ form.categoria }}
-    {% if form.categoria.errors %}<p class="erro" id="{{ form.categoria.auto_id }}_error" role="alert">{{ form.categoria.errors|join:" " }}</p>{% endif %}
-    <button type="submit" class="botao-primario">Adicionar gasto fixo avulso</button>
   </form>
 </details>
 {% endif %}

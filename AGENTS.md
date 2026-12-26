@@ -82,15 +82,9 @@ A **F6** fechou a verificação de código e testes em 29/11 (foco dos `summary`
 (ele mora no "Mais", sem ícone) e desceu o FAB para `z-index: 5`, abaixo do menu; falta a
 conferência visual no celular (P3-13/P3-16). Também em 29/11 a rotina passou a ser gerenciável dos
 dois lados: o usuário técnico da importação (Efí, Pluggy) saiu do seletor de perfis, e qualquer
-perfil real cria, edita, exclui e marca tarefa na rotina do outro. No mesmo dia entrou a
-**integração com o Efí Bank**
-(substitui a Pluggy): as Fases 1 a 5 estão concluídas (cliente `financas/efi_api.py`, importador
-`importacao_efi.py`, comando `importar_efi`, origem `efi` na migration 0010, endpoint
-`POST /tarefas/importar-efi/`, coletor `scripts/efi_coletor.py`, corte no PC e no servidor com 1
-Pix real e saldo de 121,33 conferido pelo dono, e a remoção do cliente, importador, comando,
-testes e workflow da Pluggy). O histórico importado pela Pluggy fica no banco (G3), e o plano
-segue em `docs-dev/a-codar/04-integracao-efi-bank.md`; a coleta é disparada pelo botão "Atualizar
-agora" no app (o agendamento de 30 minutos saiu). O saldo do Início soma só as contas ativas
+perfil real cria, edita, exclui e marca tarefa na rotina do outro. A integração com o Efí Bank
+de 29/11 foi retirada em 08/12. A integração atual está descrita em “Integração com o banco”.
+O saldo do Início soma só as contas ativas
 (decisão do dono em 29/11). O que foi feito fica em `PROGRESS.md`; o que está aberto, em
 `PENDENCIAS.md`.
 
@@ -159,8 +153,8 @@ O comando `importar_pluggy` (com `--dry-run`, `--desde`, `--ate` e `--pluggy-con
 da conta bancária no Meu Pluggy e grava `Movimento` com `origem=pluggy` (só `POSTED`; `PENDING` é
 pulado). A idempotência é por `Movimento.id_externo` (`id` da transação na Pluggy). O histórico
 importado pelo Efí e pelo Inter fica no banco: `Origem.EFI` e `Origem.INTER` continuam no modelo.
-A importação roda pela rotina automática 2x ao dia no GitHub Actions (`.github/workflows/importar-pluggy.yml`,
-chamando `POST /tarefas/importar-pluggy/`). O importador mapeia as 23 categorias da Pluggy + regras
+A importação roda pela rotina automática 4x ao dia no GitHub Actions (`.github/workflows/importar-pluggy.yml`,
+chamando `POST /tarefas/importar-pluggy/` às 07:00, 12:00, 17:00 e 22:00 BRT). O importador mapeia as 23 categorias da Pluggy + regras
 por descrição, e o dono pode ajustar categoria e descrição na tela de detalhe
 (`categorizar_movimento`), sem mexer no valor e na data.
 
@@ -172,8 +166,7 @@ por descrição, e o dono pode ajustar categoria e descrição na tela de detalh
 - **Produção (decidida em 2026-11-17):** PythonAnywhere, plano Beginner gratuito, em
   `https://viniciusapps.pythonanywhere.com`. Passo a passo em
   `docs-dev/a-codar/03-deploy-pythonanywhere.md`. O plano grátis expira todo mês e não tem backup
-  automático. A coleta do Efí roda no GitHub Actions (o PythonAnywhere não faz mTLS); o servidor
-  só recebe o POST do coletor.
+  automático. O GitHub Actions chama a rotina de importação da Pluggy no servidor.
 - O `.venv` é de Linux: comando de Python no desenvolvimento é `.venv/bin/python ...`.
 - O `.venv` foi criado sem pip (o WSL não tem o pacote `python3-venv`). Instalar dependência:
   `pip3 --python .venv/bin/python install -r requirements.txt`.

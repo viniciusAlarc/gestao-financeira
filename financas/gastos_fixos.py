@@ -34,6 +34,24 @@ def _dia_no_mes(dia: int, referencia: date) -> date:
     return date(referencia.year, referencia.month, min(dia, ultimo_dia))
 
 
+def criar_parcelas(mes, conta, dados):
+    """Cada vencimento é um previsto avulso, independente dos demais."""
+    quantidade = dados["quantidade"]
+    parcelas = []
+    for indice in range(quantidade):
+        anos, mes_zero = divmod(mes.month - 1 + indice, 12)
+        referencia = date(mes.year + anos, mes_zero + 1, 1)
+        parcelas.append(Previsto(
+            descricao=f"{dados['descricao']} · {indice + 1}/{quantidade}",
+            valor=dados["valor"],
+            vencimento=_dia_no_mes(dados["dia_vencimento"], referencia),
+            tipo=TipoValor.DESPESA,
+            categoria=dados["categoria"],
+            conta=conta,
+        ))
+    Previsto.objects.bulk_create(parcelas)
+
+
 def garantir_previstos_do_mes(referencia: date | None = None) -> None:
     """Cria o previsto do mês de referência para cada cadastro fixo ativo.
 

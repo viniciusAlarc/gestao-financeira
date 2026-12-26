@@ -98,21 +98,74 @@ class OrdemDoMesTests(BaseMes):
         self.assertIn("Variável", corpo)
 
 
+class ParcelasTests(BaseMes):
+    def cadastrar(self, mes="2027-12", **alteracoes):
+        dados = {
+            "parcelado-descricao": "Geladeira",
+            "parcelado-valor": "72,45",
+            "parcelado-dia_vencimento": 31,
+            "parcelado-quantidade": 4,
+            "parcelado-categoria": self.despesa.pk,
+        }
+        return self.client.post(reverse("financas:previstos") + f"?mes={mes}",
+                                dados | alteracoes)
+
+    def test_pago_e_reabertura_afetam_so_a_parcela_atual(self):
+        self.cadastrar(mes=timezone.localdate().strftime("%Y-%m"))
+        parcela = Previsto.objects.order_by("vencimento").first()
+        for acao, aberto in [("ignorar_previsto", 0), ("reabrir_previsto", Decimal("72.45"))]:
+            self.client.post(reverse("financas:" + acao, args=[parcela.pk]))
+            inicio = self.client.get(reverse("financas:inicio")).context
+            self.assertEqual(inicio["previsto_aberto"], aberto)
+            self.assertEqual(inicio["compromissos_planejados"], Decimal("72.45"))
+            self.assertEqual(inicio["saldo"], 100)
+            self.assertEqual(Previsto.objects.exclude(pk=parcela.pk).filter(
+                status=Previsto.Status.ABERTO
+            ).count(), 3)
+
+    def test_gasto_unico_por_padrao(self):
+        resposta = self.abrir(novo="parcelado")
+        self.assertEqual(resposta.context["form_parcelado"]["quantidade"].value(), 1)
+        self.cadastrar(**{"parcelado-quantidade": 1})
+        self.assertContains(self.abrir(mes="2027-12"), "Geladeira · 1/1")
+        self.assertNotContains(self.abrir(mes="2028-01"), "Geladeira")
+
+    def test_parcelas_por_mes(self):
+        resposta = self.cadastrar()
+        self.assertRedirects(resposta, reverse("financas:previstos") + "?mes=2027-12")
+        parcelas = list(Previsto.objects.order_by("vencimento"))
+        self.assertEqual([p.vencimento.isoformat() for p in parcelas],
+                         ["2027-12-31", "2028-01-31", "2028-02-29", "2028-03-31"])
+        self.assertContains(self.abrir(mes="2028-02"), "Geladeira · 3/4")
+        self.assertEqual(self.abrir(mes="2028-02").context["total_aberto"], Decimal("72.45"))
+        self.assertNotContains(self.abrir(mes="2028-04"), "Geladeira")
+        self.assertFalse(Movimento.objects.exists())
+
+    def test_rejeita_dados_invalidos_sem_criar_parcelas(self):
+        for campo, valor in [("quantidade", 0), ("dia_vencimento", 32),
+                             ("categoria", self.receita.pk), ("valor", "0")]:
+            with self.subTest(campo=campo):
+                resposta = self.cadastrar(**{"parcelado-" + campo: valor})
+                self.assertIn(campo, resposta.context["form_parcelado"].errors)
+                self.assertFalse(Previsto.objects.exists())
+
+
 class UmAdicionarTests(BaseMes):
     def test_um_botao_com_quatro_escolhas(self):
         corpo = self.abrir().content.decode()
 
         self.assertEqual(corpo.count('class="adicionar-menu"'), 1)
-        for opcao in ("Entrada", "Gasto fixo", "Gasto variável", "Gasto avulso"):
+        self.assertNotIn("Gasto avulso", corpo)
+        for opcao in ("Entrada", "Gasto fixo", "Gasto variável", "Gasto parcelado"):
             self.assertIn(opcao, corpo)
         self.assertNotIn('class="form-novo"', corpo)
 
     def test_cada_escolha_abre_o_formulario_certo(self):
         casos = {
             "fixo": 'name="fixo-descricao"',
+            "parcelado": 'name="parcelado-quantidade"',
             "variavel": 'name="variavel-descricao"',
             "entrada": 'name="entrada-descricao"',
-            "avulso": 'name="descricao"',
         }
         for novo, campo in casos.items():
             with self.subTest(novo=novo):

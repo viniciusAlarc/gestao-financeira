@@ -103,28 +103,29 @@ class ErroDeCampoTests(BaseAcessibilidade):
         resposta = self.client.post(
             reverse("financas:previstos"),
             {
-                "descricao": "",
-                "vencimento": "2026-12-10",
-                "valor": "abc",
-                "categoria": self.categoria.pk,
+                "parcelado-descricao": "",
+                "parcelado-dia_vencimento": 10,
+                "parcelado-quantidade": 1,
+                "parcelado-valor": "abc",
+                "parcelado-categoria": self.categoria.pk,
             },
         )
         self.assertEqual(resposta.status_code, 200)
         corpo = self.corpo(resposta)
         for campo in ("descricao", "valor"):
             with self.subTest(campo=campo):
-                tag = self.campo(corpo, f"id_{campo}")
+                tag = self.campo(corpo, f"id_parcelado-{campo}")
                 self.assertIn('aria-invalid="true"', tag)
-                self.assertIn(f'aria-describedby="id_{campo}_error"', tag)
-                self.assertIn(f'id="id_{campo}_error" role="alert"', corpo)
-                self.assertIn(f"id_{campo}_error", self.descritos(corpo))
-                self.assertIn(f"id_{campo}_error", self.ids(corpo))
+                self.assertIn(f'aria-describedby="id_parcelado-{campo}_error"', tag)
+                self.assertIn(f'id="id_parcelado-{campo}_error" role="alert"', corpo)
+                self.assertIn(f"id_parcelado-{campo}_error", self.descritos(corpo))
+                self.assertIn(f"id_parcelado-{campo}_error", self.ids(corpo))
         # vencimento e categoria estão válidos: não podem ser marcados como inválidos
         self.assertNotIn(
-            'aria-invalid="true"', self.campo(corpo, "id_vencimento")
+            'aria-invalid="true"', self.campo(corpo, "id_parcelado-dia_vencimento")
         )
         self.assertNotIn(
-            'aria-invalid="true"', self.campo(corpo, "id_categoria")
+            'aria-invalid="true"', self.campo(corpo, "id_parcelado-categoria")
         )
         self.assertEqual(corpo.count('aria-invalid="true"'), 2)
 

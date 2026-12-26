@@ -38,17 +38,18 @@ from .forms import (
     DestinacaoForm,
     EntradaFixaForm,
     GastoFixoForm,
+    GastoParceladoForm,
     GastoVariavelForm,
     MovimentoCategorizacaoForm,
     MovimentoRapidoForm,
     NomePerfilForm,
-    PrevistoForm,
     TarefaForm,
     ValorPagoForm,
 )
 from .gastos_fixos import (
     atualizar_previsto_da_entrada,
     atualizar_previsto_do_mes,
+    criar_parcelas,
     garantir_previstos_do_mes,
 )
 from .muse_api import (
@@ -194,15 +195,19 @@ def inicio(request):
     # ativo (fixo, variável e entrada). Idempotente; só cria o que falta.
     garantir_previstos_do_mes()
 
-    # Saldo do Início (só contas ativas) + gasto realizado do mês + existência
-    # de movimentos numa única varredura agregada em Movimento.
-    saldo_inicial = (
-        Conta.objects.filter(ativa=True).aggregate(total=Sum("saldo_inicial"))["total"]
-        or ZERO
+    contas_ativas = Conta.objects.filter(ativa=True).annotate(
+        receitas=Sum("movimentos__valor", filter=Q(
+            movimentos__cancelado=False, movimentos__tipo=TipoValor.RECEITA
+        )),
+        despesas=Sum("movimentos__valor", filter=Q(
+            movimentos__cancelado=False, movimentos__tipo=TipoValor.DESPESA
+        )),
     )
+    saldos = [
+        (c.nome, c.saldo_inicial + (c.receitas or ZERO) - (c.despesas or ZERO))
+        for c in contas_ativas
+    ]
     totais = Movimento.objects.filter(cancelado=False).aggregate(
-        receitas=Sum("valor", filter=Q(conta__ativa=True, tipo=TipoValor.RECEITA)),
-        despesas=Sum("valor", filter=Q(conta__ativa=True, tipo=TipoValor.DESPESA)),
         gasto_mes=Sum(
             "valor",
             filter=Q(
@@ -214,7 +219,7 @@ def inicio(request):
         ),
         total_movimentos=Count("id"),
     )
-    saldo = saldo_inicial + (totais["receitas"] or ZERO) - (totais["despesas"] or ZERO)
+    saldo = sum((valor for _, valor in saldos), ZERO)
     gasto_mes = totais["gasto_mes"] or ZERO
 
     # Prévia de "para onde foi" (2026-11-28): cinco maiores categorias do mês;
@@ -299,6 +304,7 @@ def inicio(request):
         "inicio.html",
         {
             "saldo": saldo,
+            "saldos": saldos,
             "entradas_planejadas": entradas_planejadas,
             "compromissos_planejados": compromissos_planejados,
             "destinacoes_planejadas": destinacoes_planejadas,
@@ -377,6 +383,7 @@ def _carregar_pagina_lancamentos(
             "categoria__nome",
             "categoria__entra_no_gasto",
             "criado_por__username",
+            "conta__nome",
         )[offset : offset + LANCAMENTOS_POR_PAGINA + 1]
     )
     tem_mais = len(registros) > LANCAMENTOS_POR_PAGINA
@@ -395,6 +402,7 @@ def _carregar_pagina_lancamentos(
             "titulo": r["descricao"] or r["categoria__nome"],
             "categoria_nome": r["categoria__nome"],
             "criado_por": r["criado_por__username"],
+            "conta_nome": r["conta__nome"],
             "tipo": r["tipo"],
             "valor": r["valor"],
             "data": r["data"],
@@ -696,6 +704,7 @@ def _contexto_mes(
     hoje = timezone.localdate()
     conta_padrao = Conta.objects.filter(padrao=True, ativa=True).first()
 
+    form_parcelado = None
     if parcial and not form_aberto:
         tipos_ativos = set(
             Categoria.objects.filter(ativa=True)
@@ -708,7 +717,7 @@ def _contexto_mes(
         pode_criar_entrada = (
             conta_padrao is not None and tem_categoria_receita_ativa
         )
-        form = form_fixo = form_variavel = form_entrada = None
+        form_fixo = form_variavel = form_entrada = None
         total_fixos = ZERO
     else:
         categorias_ativas = list(Categoria.objects.filter(ativa=True))
@@ -725,6 +734,10 @@ def _contexto_mes(
             conta_padrao is not None and tem_categoria_receita_ativa
         )
         forms_prontos = forms_prontos or {}
+        if form_aberto == "parcelado" and pode_criar:
+            form_parcelado = forms_prontos.get("form_parcelado") or GastoParceladoForm(
+                prefix="parcelado", mes=mes, categorias_prontas=categorias_despesa
+            )
         form_fixo = forms_prontos.get("form_fixo") or (
             GastoFixoForm(prefix="fixo", categorias_prontas=categorias_despesa)
             if pode_criar
@@ -734,11 +747,6 @@ def _contexto_mes(
             GastoVariavelForm(
                 prefix="variavel", categorias_prontas=categorias_despesa
             )
-            if pode_criar
-            else None
-        )
-        form = forms_prontos.get("form") or (
-            PrevistoForm(categorias_prontas=categorias_despesa)
             if pode_criar
             else None
         )
@@ -860,8 +868,8 @@ def _contexto_mes(
     )
 
     return {
-        "form": form,
         "form_fixo": form_fixo,
+        "form_parcelado": form_parcelado,
         "form_variavel": form_variavel,
         "form_entrada": form_entrada,
         "form_aberto": form_aberto,
@@ -899,7 +907,7 @@ def previstos(request):
     """Fase 4: gastos fixos mensais e os previstos do mês, em lista única.
 
     Decisão de 2026-11-08: o previsto nasce de um cadastro fixo e cada mês gera
-    a instância daquele mês; o avulso continua como opção secundária.
+    a instância daquele mês. O parcelado de 1x cobre o gasto pontual.
 
     Decisão do dono de 2026-11-22: a tela mostra uma lista única do mês, com a
     navegação de mês de Lançamentos e Relatório. O check grava `ignorado` e a
@@ -938,16 +946,27 @@ def previstos(request):
         )
         enviou_variavel = "variavel-descricao" in request.POST
         enviou_entrada = "entrada-dia_recebimento" in request.POST
-        if enviou_fixo:
+        enviou_parcelado = any(chave.startswith("parcelado-") for chave in request.POST)
+        if enviou_parcelado:
+            form_aberto = "parcelado"
+        elif enviou_fixo:
             form_aberto = "fixo"
         elif enviou_variavel:
             form_aberto = "variavel"
         elif enviou_entrada:
             form_aberto = "entrada"
-        else:
-            form_aberto = "avulso"
 
-        if enviou_fixo and pode_criar:
+        if enviou_parcelado and pode_criar:
+            form_parcelado = GastoParceladoForm(
+                request.POST, prefix="parcelado", mes=mes,
+                categorias_prontas=categorias_despesa,
+            )
+            forms_prontos["form_parcelado"] = form_parcelado
+            if form_parcelado.is_valid():
+                criar_parcelas(mes, conta_padrao, form_parcelado.cleaned_data)
+                messages.success(request, "Gasto parcelado adicionado.")
+                return redirect(_url_do_mes("financas:previstos", mes))
+        elif enviou_fixo and pode_criar:
             form_fixo = GastoFixoForm(
                 request.POST,
                 prefix="fixo",
@@ -1006,23 +1025,6 @@ def previstos(request):
                     request,
                     f"Entrada fixa: {entrada.descricao} · "
                     f"todo dia {entrada.dia_recebimento}",
-                )
-                return redirect("financas:previstos")
-        elif pode_criar:
-            form = PrevistoForm(
-                request.POST, categorias_prontas=categorias_despesa
-            )
-            forms_prontos["form"] = form
-            if form.is_valid():
-                previsto = form.save(commit=False)
-                previsto.tipo = TipoValor.DESPESA
-                previsto.natureza = NaturezaGasto.FIXO
-                previsto.conta = conta_padrao
-                previsto.status = Previsto.Status.ABERTO
-                previsto.save()
-                messages.success(
-                    request,
-                    f"Gasto fixo avulso: {previsto.descricao} · {dinheiro(previsto.valor)}",
                 )
                 return redirect("financas:previstos")
 

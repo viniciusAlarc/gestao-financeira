@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from unittest.mock import patch
 
-from .forms import MovimentoRapidoForm, PrevistoForm
+from .forms import GastoParceladoForm, MovimentoRapidoForm
 from .models import Categoria, Conta, Movimento, Previsto, TipoValor
 from .templatetags.financas_extra import dinheiro, porcentagem
 
@@ -424,14 +424,17 @@ class GastosPrevistosTests(BaseFinancas):
         self.url = reverse("financas:previstos")
         self.dados_validos = {
             "descricao": "Internet",
-            "vencimento": "2026-12-10",
+            "dia_vencimento": 10,
+            "quantidade": 1,
             "valor": "89,90",
             "categoria": self.categoria_despesa.pk,
         }
 
+        self.post_parcelado = {f"parcelado-{k}": v for k, v in self.dados_validos.items()}
+
     def _abrir(self):
         self.client.login(username="teste", password="senha-de-teste")
-        return self.client.get(self.url)
+        return self.client.get(self.url, {"novo": "parcelado"})
 
     def test_exige_login_na_lista(self):
         resposta = self.client.get(self.url)
@@ -464,10 +467,8 @@ class GastosPrevistosTests(BaseFinancas):
                 str(rotulo) for _, rotulo in form.fields["categoria"].choices
             ]
 
-        # A t3 acrescentou o formulário de entrada fixa com as receitas. O de
-        # despesa (gasto fixo e previsto avulso) continua só com despesa ativa.
         for form in (
-            resposta.context["form"],
+            resposta.context["form_parcelado"],
             resposta.context["form_fixo"],
         ):
             self.assertIn("Mercado (despesa)", rotulos(form))
@@ -479,7 +480,8 @@ class GastosPrevistosTests(BaseFinancas):
         )
 
     def test_formulario_rejeita_categoria_de_receita(self):
-        form = PrevistoForm(
+        form = GastoParceladoForm(
+            mes=date(2026, 12, 1),
             data={
                 **self.dados_validos,
                 "categoria": self.categoria_receita.pk,
@@ -492,17 +494,17 @@ class GastosPrevistosTests(BaseFinancas):
         for campo, valor in [("descricao", ""), ("valor", "abc")]:
             with self.subTest(campo=campo):
                 dados = {**self.dados_validos, campo: valor}
-                form = PrevistoForm(data=dados)
+                form = GastoParceladoForm(data=dados, mes=date(2026, 12, 1))
                 self.assertFalse(form.is_valid(), form.errors)
                 self.assertIn(campo, form.errors)
 
     def test_criar_previsto_grava_descricao_vencimento_valor_e_conta_padrao(self):
         self.client.login(username="teste", password="senha-de-teste")
-        resposta = self.client.post(self.url, self.dados_validos)
+        resposta = self.client.post(self.url, self.post_parcelado)
         self.assertRedirects(resposta, self.url)
         previsto = Previsto.objects.get()
-        self.assertEqual(previsto.descricao, "Internet")
-        self.assertEqual(previsto.vencimento, date(2026, 12, 10))
+        self.assertEqual(previsto.descricao, "Internet · 1/1")
+        self.assertEqual(previsto.vencimento, timezone.localdate().replace(day=10))
         self.assertEqual(previsto.valor, Decimal("89.90"))
         self.assertEqual(previsto.tipo, TipoValor.DESPESA)
         self.assertEqual(previsto.conta, self.conta)
@@ -514,7 +516,7 @@ class GastosPrevistosTests(BaseFinancas):
         self.conta.padrao = False
         self.conta.save()
         self.client.login(username="teste", password="senha-de-teste")
-        resposta = self.client.post(self.url, self.dados_validos)
+        resposta = self.client.post(self.url, self.post_parcelado)
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(resposta, "conta está marcada como padrão")
         self.assertFalse(Previsto.objects.exists())
@@ -523,7 +525,7 @@ class GastosPrevistosTests(BaseFinancas):
         self.categoria_despesa.ativa = False
         self.categoria_despesa.save()
         self.client.login(username="teste", password="senha-de-teste")
-        resposta = self.client.post(self.url, self.dados_validos)
+        resposta = self.client.post(self.url, self.post_parcelado)
         self.assertEqual(resposta.status_code, 200)
         self.assertContains(resposta, "categoria de despesa ativa")
         self.assertFalse(Previsto.objects.exists())
