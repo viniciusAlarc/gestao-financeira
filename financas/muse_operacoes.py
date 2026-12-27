@@ -14,7 +14,7 @@ from .gastos_fixos import (
 from .importacao_pluggy import CATEGORIA_PADRAO
 from .models import (
     Categoria, Conta, Destinacao, EntradaFixa, GastoFixo,
-    PlanoDestinacao, Previsto,
+    Movimento, PlanoDestinacao, Previsto,
 )
 from .muse_api import interpretar_mes
 from .rotina import perfis_reais
@@ -215,6 +215,46 @@ def _nome(pk, campos):
     return {"nome": perfil.first_name or perfil.username}, salvar
 
 
+def _lancamento(pk, campos):
+    item = _buscar(Movimento.objects.filter(cancelado=False), pk)
+    if set(campos) != {"categoria"}:
+        raise PedidoInvalido("Informe apenas categoria.")
+    destino = (
+        Categoria.objects.filter(
+            pk=campos["categoria"], ativa=True, tipo=item.tipo
+        )
+        .exclude(nome=CATEGORIA_PADRAO)
+        .first()
+    )
+    if not destino:
+        raise PedidoInvalido("Categoria indisponível para esse tipo.")
+
+    def salvar():
+        if item.categoria_id != destino.pk:
+            item.categoria = destino
+            item.save(update_fields=["categoria"])
+        return {"id": pk, "categoria_id": destino.pk}
+
+    estado = {
+        "lancamento": {
+            "id": item.pk,
+            "data": item.data,
+            "descricao": item.descricao,
+            "valor": item.valor,
+            "tipo": item.tipo,
+            "conta_id": item.conta_id,
+            "categoria_id": item.categoria_id,
+        },
+        "categoria_destino": {
+            "id": destino.pk,
+            "nome": destino.nome,
+            "tipo": destino.tipo,
+            "entra_no_gasto": destino.entra_no_gasto,
+        },
+    }
+    return estado, salvar
+
+
 def modelo_meta():
     # A publicação da rotina anual e sua migration são independentes do Muse.
     try:
@@ -287,6 +327,11 @@ def preparar(pedido):
         return _parcelar(campos)
     if recurso == "meta":
         return _meta(pk, campos)
-    if pk and recurso in ("previsto", "plano", "perfil"):
-        return {"previsto": _previsto, "plano": _plano, "perfil": _nome}[recurso](pk, campos)
+    if pk and recurso in ("previsto", "plano", "perfil", "lancamento"):
+        return {
+            "previsto": _previsto,
+            "plano": _plano,
+            "perfil": _nome,
+            "lancamento": _lancamento,
+        }[recurso](pk, campos)
     raise PedidoInvalido("Operação indisponível.")

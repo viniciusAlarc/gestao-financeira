@@ -3,6 +3,14 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-26 — Recategorização de lançamentos pelo Muse na gestão
+
+- Decisões do Vinícius (26/12/2026): liberar em `/api/muse/management/` (aproveitando o `GET ?resource=lancamentos&month=AAAA-MM` e o fluxo de prévia assinada + `confirmation`), alterando **apenas `categoria`**, para **lançamentos ativos manuais e importados** (inclusive já categorizados; cancelados continuam fora).
+- Adicionada a operação `_lancamento` em `financas/muse_operacoes.py` (`recurso: "lancamento"`, `id` obrigatório, `campos: {"categoria": <id>}`). A consulta filtra `cancelado=False` (G9, 404 para cancelado/inexistente), exige categoria ativa do mesmo `tipo` exceto “Não categorizado” (400 caso contrário), rejeita criação e qualquer outro campo, inclui lançamento e categoria de destino (`entra_no_gasto`) na prévia assinada (409 se algo mudar antes da confirmação) e grava com `update_fields=["categoria"]`. Funciona para os dois Muses sem cruzar confirmação.
+- Atualizado o guia `docs-dev/guias/muse-gestao.md` com as novas regras e a linha `lancamento` na tabela de POST. Sem migração (`makemigrations --check --dry-run` e `manage.py check` limpos).
+- Testes: 5 novos testes (4 em `financas/test_muse_gestao.py` e 1 em `financas/test_muse_duplo.py`). Os 45 testes do Muse passaram (`OK`); na suíte completa com hash rápido de teste, passou de 539/540 para **544/545**, com a mesma falha pré-existente em `test_rotina_usa_no_maximo_5_queries` (6 em vez de 5).
+- **Falta conferir na vila** após publicar e atualizar as instruções do Muse (P2-29).
+
 ## 2026-12-26 — Opção de gasto nas categorias
 
 - Cadastro e edição ocultam a opção de gasto nas receitas. A lista reserva “fora do gasto” às despesas. Editar receitas preserva o valor anterior. Cálculos mantidos.

@@ -5,8 +5,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
+from django.utils import timezone
 
-from .models import Categoria, Tarefa
+from .models import Categoria, Conta, Movimento, Tarefa
 
 
 ROTAS = {
@@ -94,3 +95,29 @@ class MuseDuploTests(TestCase):
         )
         self.assertEqual(resposta.status_code, 400)
         self.assertTrue(Tarefa.objects.filter(pk=tarefa.pk).exists())
+
+    def test_recategorizacao_de_lancamento_nos_dois_muses_sem_cruzar_confirmacao(self):
+        rota = ROTAS["MUSE_MANAGEMENT_TOKEN"]
+        conta = Conta.objects.create(nome="Casa", padrao=True)
+        cat_a = Categoria.objects.create(nome="Transporte", tipo="despesa")
+        cat_b = Categoria.objects.create(nome="Lazer", tipo="despesa")
+        mov = Movimento.objects.create(
+            conta=conta, categoria=cat_a, tipo="despesa", data=timezone.localdate(),
+            valor="18.00", criado_por=self.perfis[""], descricao="Bilhete",
+        )
+        segundo = self.cliente("MUSE_MANAGEMENT_TOKEN_2")
+        previa = segundo.post(
+            rota, {"recurso": "lancamento", "id": mov.pk, "campos": {"categoria": cat_b.pk}},
+            content_type="application/json",
+        )
+        self.assertEqual(previa.status_code, 200)
+        dados = {"confirmation": previa.json()["confirmation"]}
+        self.assertEqual(
+            self.cliente("MUSE_MANAGEMENT_TOKEN").post(rota, dados, content_type="application/json").status_code,
+            400,
+        )
+        mov.refresh_from_db()
+        self.assertEqual(mov.categoria_id, cat_a.pk)
+        self.assertEqual(segundo.post(rota, dados, content_type="application/json").status_code, 200)
+        mov.refresh_from_db()
+        self.assertEqual(mov.categoria_id, cat_b.pk)

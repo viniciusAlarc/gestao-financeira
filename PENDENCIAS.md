@@ -40,6 +40,7 @@
 | P2-25 | 👤 | Publicar a ampliação da [rotina do Muse](docs-dev/guias/muse-rotina.md), atualizar as instruções e conferir ontem, os dois perfis e a confirmação de exclusão. Integração original já validada. | 23/12/2026 |
 | P2-26 | 👤 | Publicar e configurar a [categorização pelo Muse](docs-dev/guias/muse-categorias.md), testar caso claro e ambíguo no WhatsApp e ativar a consulta diária. | 23/12/2026 |
 | P2-28 | 👤 | Publicar o suporte ao segundo Muse e conferir as quatro consultas e o perfil padrão da segunda integração no WhatsApp. | 26/12/2026 |
+| P2-29 | 👤 | Publicar a recategorização de lançamentos em `/api/muse/management/`, atualizar as instruções do Muse (`docs-dev/guias/muse-gestao.md`) e testar a troca de categoria de um lançamento já categorizado no WhatsApp. | 26/12/2026 |
 
 ## P3 — Médio
 

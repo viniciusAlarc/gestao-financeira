@@ -7,6 +7,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from . import models
+from .importacao_pluggy import CATEGORIA_PADRAO
 from .models import Categoria, Conta, Movimento, Previsto, GastoFixo, EntradaFixa, PlanoDestinacao
 
 
@@ -152,3 +153,164 @@ class GestaoMuseTests(TestCase):
         }).status_code, 404)
         self.aplicar("meta", pk, perfil=perfil, excluir=True)
         self.assertFalse(self.client.get(self.url, {"resource": "metas"}).json()["metas"])
+
+
+class GestaoMuseLancamentoTests(TestCase):
+    url = "/api/muse/management/"
+
+    def setUp(self):
+        config = patch.dict(os.environ, MUSE_MANAGEMENT_TOKEN="gestao-ficticia")
+        config.start()
+        self.addCleanup(config.stop)
+        self.client = Client(enforce_csrf_checks=True, HTTP_AUTHORIZATION="Bearer gestao-ficticia")
+        self.usuario = get_user_model().objects.create_user("perfil")
+        self.conta = Conta.objects.create(nome="Casa", padrao=True)
+        self.cat_transporte = Categoria.objects.create(nome="Transporte", tipo="despesa")
+        self.cat_lazer = Categoria.objects.create(nome="Lazer", tipo="despesa")
+        self.cat_invest = Categoria.objects.create(
+            nome="Investimento", tipo="despesa", entra_no_gasto=False
+        )
+        self.cat_inativa = Categoria.objects.create(nome="Antiga", tipo="despesa", ativa=False)
+        self.cat_padrao = Categoria.objects.create(nome=CATEGORIA_PADRAO, tipo="despesa")
+        self.cat_renda = Categoria.objects.create(nome="Renda", tipo="receita")
+        self.cat_extra = Categoria.objects.create(nome="Renda extra", tipo="receita")
+        self.hoje = timezone.localdate()
+        self.manual = Movimento.objects.create(
+            conta=self.conta, categoria=self.cat_transporte, tipo="despesa",
+            data=self.hoje, valor="22.00", criado_por=self.usuario,
+            origem=Movimento.Origem.MANUAL, descricao="Ônibus",
+        )
+        self.importado = Movimento.objects.create(
+            conta=self.conta, categoria=self.cat_transporte, tipo="despesa",
+            data=self.hoje, valor="45.90", criado_por=self.usuario,
+            origem=Movimento.Origem.PLUGGY, id_externo="tx-ficticia-1",
+            descricao="Corrida app",
+        )
+        self.receita = Movimento.objects.create(
+            conta=self.conta, categoria=self.cat_renda, tipo="receita",
+            data=self.hoje, valor="150.00", criado_por=self.usuario,
+            origem=Movimento.Origem.PLUGGY, id_externo="tx-ficticia-2",
+            descricao="Reembolso",
+        )
+
+    def post(self, **pedido):
+        return self.client.post(self.url, pedido, content_type="application/json")
+
+    def test_recategoriza_lancamento_manual_e_importado_ja_categorizados(self):
+        antes_manual = Movimento.objects.values().get(pk=self.manual.pk)
+        previa = self.post(
+            recurso="lancamento", id=self.manual.pk, campos={"categoria": self.cat_invest.pk}
+        )
+        self.assertEqual(previa.status_code, 200, previa.content)
+        corpo = previa.json()
+        self.assertEqual(corpo["antes"]["lancamento"]["categoria_id"], self.cat_transporte.pk)
+        self.assertEqual(corpo["antes"]["categoria_destino"], {
+            "id": self.cat_invest.pk, "nome": "Investimento",
+            "tipo": "despesa", "entra_no_gasto": False,
+        })
+        # Prévia não altera nada no banco.
+        self.assertEqual(Movimento.objects.values().get(pk=self.manual.pk), antes_manual)
+
+        confirmacao = self.post(confirmation=corpo["confirmation"])
+        self.assertEqual(confirmacao.status_code, 200, confirmacao.content)
+        self.assertEqual(
+            confirmacao.json(),
+            {"aplicado": True, "id": self.manual.pk, "categoria_id": self.cat_invest.pk},
+        )
+        self.assertEqual(
+            Movimento.objects.values().get(pk=self.manual.pk),
+            antes_manual | {"categoria_id": self.cat_invest.pk},
+        )
+        # Reenviar a mesma confirmação depois de aplicada acusa conflito.
+        self.assertEqual(self.post(confirmation=corpo["confirmation"]).status_code, 409)
+
+        # Importado já categorizado (despesa) e receita já categorizada.
+        for mov, destino in [(self.importado, self.cat_lazer), (self.receita, self.cat_extra)]:
+            antes = Movimento.objects.values().get(pk=mov.pk)
+            p = self.post(recurso="lancamento", id=mov.pk, campos={"categoria": destino.pk})
+            self.assertEqual(p.status_code, 200, p.content)
+            r = self.post(confirmation=p.json()["confirmation"])
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(
+                Movimento.objects.values().get(pk=mov.pk),
+                antes | {"categoria_id": destino.pk},
+            )
+
+    def test_bloqueia_criacao_cancelado_e_campos_extras(self):
+        antes = Movimento.objects.values().get(pk=self.manual.pk)
+        # Sem ID (tentativa de criar lançamento).
+        self.assertEqual(
+            self.post(recurso="lancamento", campos={"categoria": self.cat_lazer.pk}).status_code,
+            400,
+        )
+        # Campos proibidos ou extras.
+        for campos in (
+            {"valor": "10.00"},
+            {"descricao": "Outro"},
+            {"categoria": self.cat_lazer.pk, "descricao": "Outro"},
+            {"categoria": self.cat_lazer.pk, "valor": "10.00"},
+            {"categoria": self.cat_lazer.pk, "data": str(self.hoje)},
+            {"categoria": self.cat_lazer.pk, "cancelado": True},
+        ):
+            self.assertEqual(
+                self.post(recurso="lancamento", id=self.manual.pk, campos=campos).status_code,
+                400,
+            )
+        self.assertEqual(Movimento.objects.values().get(pk=self.manual.pk), antes)
+
+        # Inexistente e cancelado respondem 404 (G9).
+        self.assertEqual(
+            self.post(recurso="lancamento", id=999999, campos={"categoria": self.cat_lazer.pk}).status_code,
+            404,
+        )
+        Movimento.objects.filter(pk=self.manual.pk).update(
+            cancelado=True, cancelado_por=self.usuario, cancelado_em=timezone.now()
+        )
+        self.assertEqual(
+            self.post(recurso="lancamento", id=self.manual.pk, campos={"categoria": self.cat_lazer.pk}).status_code,
+            404,
+        )
+
+    def test_rejeita_categoria_invalida(self):
+        for cat_id in (
+            self.cat_renda.pk, self.cat_inativa.pk, self.cat_padrao.pk,
+            999999, True, "1", -1, 0,
+        ):
+            self.assertEqual(
+                self.post(recurso="lancamento", id=self.importado.pk, campos={"categoria": cat_id}).status_code,
+                400,
+            )
+        # Receita não aceita categoria de despesa.
+        self.assertEqual(
+            self.post(recurso="lancamento", id=self.receita.pk, campos={"categoria": self.cat_lazer.pk}).status_code,
+            400,
+        )
+        self.importado.refresh_from_db()
+        self.assertEqual(self.importado.categoria_id, self.cat_transporte.pk)
+
+    def test_concorrencia_entre_previa_e_confirmacao(self):
+        # 1. Alteração concorrente no lançamento (ex.: no app) gera 409.
+        previa = self.post(
+            recurso="lancamento", id=self.importado.pk, campos={"categoria": self.cat_lazer.pk}
+        )
+        codigo = previa.json()["confirmation"]
+        Movimento.objects.filter(pk=self.importado.pk).update(categoria=self.cat_invest)
+        self.assertEqual(self.post(confirmation=codigo).status_code, 409)
+        self.importado.refresh_from_db()
+        self.assertEqual(self.importado.categoria_id, self.cat_invest.pk)
+
+        # 2. Desativação da categoria de destino antes da confirmação gera 400.
+        previa_cat = self.post(
+            recurso="lancamento", id=self.importado.pk, campos={"categoria": self.cat_lazer.pk}
+        )
+        Categoria.objects.filter(pk=self.cat_lazer.pk).update(ativa=False)
+        self.assertEqual(self.post(confirmation=previa_cat.json()["confirmation"]).status_code, 400)
+
+        # 3. Cancelamento do lançamento antes da confirmação gera 404.
+        previa_canc = self.post(
+            recurso="lancamento", id=self.manual.pk, campos={"categoria": self.cat_invest.pk}
+        )
+        Movimento.objects.filter(pk=self.manual.pk).update(
+            cancelado=True, cancelado_por=self.usuario, cancelado_em=timezone.now()
+        )
+        self.assertEqual(self.post(confirmation=previa_canc.json()["confirmation"]).status_code, 404)
