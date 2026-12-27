@@ -3,6 +3,19 @@
 > Memória oficial do projeto (guardrail G5). Toda mudança de código entra aqui, na mesma
 > resposta que a produziu. Mais recente no topo.
 
+## 2026-12-26 — Opção de gasto nas categorias
+
+- Cadastro e edição ocultam a opção de gasto nas receitas. A lista reserva “fora do gasto” às despesas. Editar receitas preserva o valor anterior. Cálculos mantidos.
+- Chromium a 375 px confirmou a alternância entre os tipos. Passaram os 15 testes de categorias. Com hash de teste acelerado, a suíte passou de 537/538 para 539/540, com a mesma falha na Rotina.
+- Falta conferir na vila.
+
+## 2026-12-26 — Segundo Muse com credenciais próprias
+
+- Vinícius confirmou o funcionamento da gestão principal (P2-27). Reproduzido 401 nas quatro rotas com as variáveis secundárias antes da correção.
+- Autenticação comum reconhece os quatro tokens com sufixo `_2` e mantém os originais. Recusa credenciais repetidas e de outro serviço. `MUSE_ROUTINE_USER_ID_2` define a rotina padrão da segunda pessoa sem fallback. Os dois perfis reais continuam selecionáveis. Confirmações de gestão e exclusão de tarefa são específicas de cada integração.
+- Sem migração. Seis novos testes passaram. A suíte com hash rápido de testes passou de 532 para 538 com a mesma falha anterior no orçamento de consultas da rotina (6 em vez de 5).
+- **Falta conferir na vila** após publicação e vínculo da segunda integração (P2-28).
+
 ## 2026-12-26 — Gestão pelo Muse e sugestões com aprovação
 
 - Vinícius escolheu a opção B. O Muse consulta lançamentos e mantém a categorização dos pendentes pelo conector específico. Sugestões próprias aguardam autorização na conversa. Pedidos diretos seguem o guia, com confirmação adicional para exclusões, desativações, saldo inicial e operações em massa.

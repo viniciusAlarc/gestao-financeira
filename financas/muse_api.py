@@ -33,23 +33,31 @@ def _mes_seguinte(primeiro_dia: date) -> date:
     return (primeiro_dia.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
+TOKENS_MUSE = ("MUSE_TOKEN", "MUSE_ROUTINE_TOKEN", "MUSE_CATEGORY_TOKEN", "MUSE_MANAGEMENT_TOKEN")
+
+
 def validar_token_muse(header_authorization: str) -> bool:
-    """Confere `Authorization: Bearer <token>` contra `MUSE_TOKEN` do ambiente."""
-    return _validar_bearer(header_authorization, os.getenv("MUSE_TOKEN", "").strip())
+    return sufixo_muse(header_authorization, "MUSE_TOKEN") is not None
 
 
-def _validar_bearer(header_authorization: str, esperado: str) -> bool:
-    if not esperado:
-        return False
-
+def sufixo_muse(header_authorization: str, servico: str) -> str | None:
+    """Retorna '' para o principal, '_2' para o segundo e None para acesso negado."""
     partes = (header_authorization or "").strip().split(None, 1)
     if len(partes) != 2 or partes[0].lower() != "bearer":
-        return False
-
-    recebido = partes[1].strip()
-    if not recebido:
-        return False
-    return secrets.compare_digest(esperado.encode(), recebido.encode())
+        return None
+    recebido = partes[1].strip().encode()
+    # Um segredo repetido não identifica de forma inequívoca o conector e o serviço.
+    correspondencias = [
+        (chave, sufixo)
+        for chave in TOKENS_MUSE
+        for sufixo in ("", "_2")
+        if secrets.compare_digest(recebido, os.getenv(chave + sufixo, "").strip().encode())
+    ]
+    if not recebido or secrets.compare_digest(recebido, os.getenv("IMPORT_TOKEN", "").strip().encode()):
+        return None
+    if len(correspondencias) != 1 or correspondencias[0][0] != servico:
+        return None
+    return correspondencias[0][1]
 
 
 def interpretar_mes(valor: str | None) -> date | None:

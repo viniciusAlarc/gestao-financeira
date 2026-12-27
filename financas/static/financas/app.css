@@ -620,6 +620,14 @@ a {
   color-scheme: light;
 }
 
+.opcao-gasto {
+  display: contents;
+}
+
+select[name="tipo"]:has(option[value="receita"]:checked) ~ .opcao-gasto {
+  display: none;
+}
+
 .campo-checkbox {
   display: flex;
   align-items: center;

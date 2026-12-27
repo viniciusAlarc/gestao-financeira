@@ -154,6 +154,19 @@ class CriacaoCategoriaTests(BaseCategorias):
 
 
 class EdicaoCategoriaTests(BaseCategorias):
+    def test_receita_sem_opcao_de_gasto_preserva_valor_ao_editar(self):
+        url = self.editar_url(self.receita)
+        self.assertNotContains(self.client.get(url), "entra_no_gasto")
+        self.client.post(url, {"nome": "Ordenado", "ativa": "on"})
+        self.receita.refresh_from_db()
+        self.assertEqual(self.receita.nome, "Ordenado")
+        self.assertTrue(self.receita.entra_no_gasto)
+
+    def test_lista_nao_rotula_receita_como_fora_do_gasto(self):
+        self.receita.entra_no_gasto = False
+        self.receita.save()
+        self.assertNotContains(self.client.get(self.url), "fora do gasto")
+
     def test_editar_nome(self):
         movimento = self.lancar(self.despesa)
         resposta = self.client.post(

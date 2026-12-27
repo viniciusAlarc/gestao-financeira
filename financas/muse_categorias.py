@@ -1,7 +1,6 @@
 """Consulta e classificação dos lançamentos importados ainda sem categoria."""
 
 import json
-import os
 
 from django.db.models import F
 from django.http import JsonResponse
@@ -11,7 +10,7 @@ from django.views.decorators.http import require_http_methods
 
 from .importacao_pluggy import CATEGORIA_PADRAO
 from .models import Categoria, Movimento
-from .muse_api import _validar_bearer
+from .muse_api import sufixo_muse
 
 
 def _pendentes():
@@ -30,11 +29,7 @@ def _categorias():
 @never_cache
 @require_http_methods(["GET", "POST"])
 def categorizar_muse(request):
-    token = os.getenv("MUSE_CATEGORY_TOKEN", "").strip()
-    outros = ("MUSE_TOKEN", "MUSE_ROUTINE_TOKEN", "IMPORT_TOKEN")
-    if token in {os.getenv(k, "").strip() for k in outros} or not _validar_bearer(
-        request.headers.get("Authorization", ""), token
-    ):
+    if sufixo_muse(request.headers.get("Authorization", ""), "MUSE_CATEGORY_TOKEN") is None:
         return JsonResponse({"erro": "Não autorizado."}, status=401)
 
     if request.method == "POST":

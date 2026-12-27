@@ -1,5 +1,20 @@
 # Gestão pelo Muse
 
+## Segundo Muse
+
+Use os mesmos endpoints e quatro segredos distintos dos existentes e entre si. O primeiro conector mantém as variáveis sem sufixo.
+
+| Rota sob `/api/muse/` | Credencial do segundo conector |
+| --- | --- |
+| `financial-summary/` | `MUSE_TOKEN_2` |
+| `routine/` | `MUSE_ROUTINE_TOKEN_2` |
+| `categorization/` | `MUSE_CATEGORY_TOKEN_2` |
+| `management/` | `MUSE_MANAGEMENT_TOKEN_2` |
+
+No servidor, defina também `MUSE_ROUTINE_USER_ID_2` com o ID do segundo perfil ativo. Esse número fica apenas no servidor. Na primeira consulta de rotina, omita profile_id e confira o perfil retornado. Ambos podem escolher explicitamente qualquer perfil real. As finanças são compartilhadas, e cada prévia só pode ser confirmada pela integração que a solicitou. Mantenha a categorização automática em um único Muse.
+
+Se todas as consultas retornarem 401, confira a versão publicada, o Reload e o vínculo das quatro credenciais pelos links seguros. Se só a rotina falhar, confira também o ID. Credenciais repetidas em dois campos são recusadas.
+
 ## Como ativar no PythonAnywhere
 
 O pacote foi testado sobre a versão f296c7e. A versão já inclui a ampliação da rotina para os dois perfis. Se o servidor estiver em outra versão ou com alterações locais, confira a compatibilidade antes de publicar. A atualização de gestão é independente da instalação de metas anuais.

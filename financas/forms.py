@@ -524,6 +524,11 @@ class CategoriaEdicaoForm(forms.ModelForm):
         }
         help_texts = {"entra_no_gasto": AJUDA_ENTRA_NO_GASTO}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.tipo == TipoValor.RECEITA:
+            self.fields.pop("entra_no_gasto")
+
     def clean_nome(self):
         """O tipo fica fora do form; a checagem de duplicidade tem que ser manual.
 

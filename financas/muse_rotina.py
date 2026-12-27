@@ -14,20 +14,8 @@ from django.views.decorators.http import require_http_methods
 
 from .forms import TarefaForm
 from .models import ConclusaoTarefa, Tarefa
-from .muse_api import _validar_bearer
+from .muse_api import sufixo_muse
 from .rotina import detalhe_do_dia, perfis_reais
-
-
-def _perfis(request):
-    token = os.getenv("MUSE_ROUTINE_TOKEN", "").strip()
-    outros = ("MUSE_TOKEN", "IMPORT_TOKEN", "MUSE_CATEGORY_TOKEN")
-    if token in {os.getenv(k, "").strip() for k in outros}:
-        return None
-    if not _validar_bearer(request.headers.get("Authorization", ""), token):
-        return None
-    perfil = os.getenv("MUSE_ROUTINE_USER_ID", "").strip()
-    perfis = {str(p.pk): p for p in perfis_reais()}
-    return perfis if perfil in perfis else None
 
 
 def _data(valor):
@@ -45,13 +33,16 @@ def _data(valor):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def rotina_muse(request):
-    perfis = _perfis(request)
-    if not perfis:
+    sufixo = sufixo_muse(request.headers.get("Authorization", ""), "MUSE_ROUTINE_TOKEN")
+    if sufixo is None:
+        return JsonResponse({"erro": "Não autorizado."}, status=401)
+    padrao = os.getenv("MUSE_ROUTINE_USER_ID" + sufixo, "").strip()
+    perfis = {str(p.pk): p for p in perfis_reais()}
+    if padrao not in perfis or (sufixo and padrao == os.getenv("MUSE_ROUTINE_USER_ID", "").strip()):
         return JsonResponse({"erro": "Não autorizado."}, status=401)
     hoje = timezone.localdate()
-    padrao = os.environ["MUSE_ROUTINE_USER_ID"].strip()
     if request.method == "POST":
-        return _alterar(request, perfis, padrao, hoje)
+        return _alterar(request, perfis, padrao, hoje, sufixo)
 
     dono = perfis.get(request.GET.get("profile_id", padrao))
     if not dono:
@@ -84,7 +75,7 @@ def rotina_muse(request):
 
 
 @transaction.atomic
-def _alterar(request, perfis, padrao, hoje):
+def _alterar(request, perfis, padrao, hoje, sufixo):
     if request.content_type != "application/json":
         return JsonResponse({"erro": "Envie JSON."}, status=415)
     try:
@@ -99,7 +90,7 @@ def _alterar(request, perfis, padrao, hoje):
         return JsonResponse({"erro": "Perfil indisponível."}, status=404)
     acao = dados.pop("action", "complete")
     if acao in ("create", "update", "prepare_delete", "delete"):
-        return _gerenciar(dono, acao, dados)
+        return _gerenciar(dono, acao, dados, sufixo)
     if acao not in ("complete", "uncomplete") or set(dados) != {"date", "task_ids"}:
         return JsonResponse({"erro": "Informe date e task_ids."}, status=400)
     dia = _data(dados["date"])
@@ -131,7 +122,7 @@ def _cadastro(tarefa):
     }
 
 
-def _gerenciar(dono, acao, dados):
+def _gerenciar(dono, acao, dados, sufixo):
     erro = JsonResponse({"erro": "Dados da tarefa inválidos."}, status=400)
     tarefa = Tarefa(dono=dono)
     if acao != "create":
@@ -142,7 +133,7 @@ def _gerenciar(dono, acao, dados):
         if tarefa is None:
             return JsonResponse({"erro": "Tarefa indisponível."}, status=404)
         if acao in ("prepare_delete", "delete"):
-            return _excluir(tarefa, acao, dados)
+            return _excluir(tarefa, acao, dados, sufixo)
     if not dados or set(dados) - {"title", "time", "weekdays"}:
         return erro
     if acao == "create" and not {"title", "weekdays"} <= dados.keys():
@@ -166,12 +157,12 @@ def _gerenciar(dono, acao, dados):
     return JsonResponse(_cadastro(form.save()), status=201 if acao == "create" else 200)
 
 
-def _excluir(tarefa, acao, dados):
+def _excluir(tarefa, acao, dados, sufixo):
     resumo = {
         "profile_id": tarefa.dono_id, "task": _cadastro(tarefa),
         "completions": tarefa.conclusoes.count(),
     }
-    salt = "muse.rotina.excluir"
+    salt = "muse.rotina.excluir" + sufixo
     if acao == "prepare_delete" and not dados:
         return JsonResponse({**resumo, "confirmation": signing.dumps(resumo, salt=salt)})
     if acao == "delete" and set(dados) == {"confirmation"} and isinstance(dados["confirmation"], str):

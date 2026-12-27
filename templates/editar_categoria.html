@@ -12,12 +12,14 @@
   <label for="{{ form.nome.id_for_label }}">{{ form.nome.label }}</label>
   {{ form.nome }}
   {% if form.nome.errors %}<p class="erro" id="{{ form.nome.auto_id }}_error" role="alert">{{ form.nome.errors|join:" " }}</p>{% endif %}
+  {% if form.entra_no_gasto %}
   <label class="campo-checkbox" for="{{ form.entra_no_gasto.id_for_label }}">
     {{ form.entra_no_gasto }}
     <span>{{ form.entra_no_gasto.label }}</span>
   </label>
   {% if form.entra_no_gasto.help_text %}<p class="ajuda">{{ form.entra_no_gasto.help_text }}</p>{% endif %}
   {% if form.entra_no_gasto.errors %}<p class="erro" id="{{ form.entra_no_gasto.auto_id }}_error" role="alert">{{ form.entra_no_gasto.errors|join:" " }}</p>{% endif %}
+  {% endif %}
   <label class="campo-checkbox" for="{{ form.ativa.id_for_label }}">
     {{ form.ativa }}
     <span>{{ form.ativa.label }}</span>

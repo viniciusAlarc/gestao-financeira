@@ -1,7 +1,6 @@
 """API do Muse para consultas e prévias de operações da casa."""
 
 import json
-import os
 
 from django.core import signing
 from django.core.serializers.json import DjangoJSONEncoder
@@ -16,7 +15,7 @@ from .gastos_fixos import garantir_previstos_do_mes
 from .models import (
     Categoria, Conta, Destinacao, EntradaFixa, GastoFixo, Movimento, PlanoDestinacao,
 )
-from .muse_api import _mes_seguinte, _previstos_do_mes, _validar_bearer, interpretar_mes
+from .muse_api import _mes_seguinte, _previstos_do_mes, interpretar_mes, sufixo_muse
 from .muse_operacoes import PedidoInvalido, modelo_meta, preparar
 from .rotina import perfis_reais
 
@@ -67,7 +66,7 @@ def _consultar(request):
 
 
 @transaction.atomic
-def _post(body):
+def _post(body, sufixo):
     dados = json.loads(body)
     if not isinstance(dados, dict):
         raise PedidoInvalido("Envie um objeto JSON.")
@@ -76,7 +75,7 @@ def _post(body):
         codigo = dados["confirmation"]
         if not isinstance(codigo, str) or not codigo.isascii():
             raise PedidoInvalido("Confirmação inválida.")
-        previa = signing.loads(codigo, salt=SALT, max_age=600)
+        previa = signing.loads(codigo, salt=SALT + sufixo, max_age=600)
         dados = previa["pedido"]
     estado, executar = preparar(dados)
     # A assinatura liga o pedido aos dados que o Muse exibiu antes da aprovação.
@@ -84,7 +83,7 @@ def _post(body):
         "pedido": dados, "antes": estado, "dia": timezone.localdate(),
     }, cls=DjangoJSONEncoder))
     if not confirmar:
-        return {**atual, "confirmation": signing.dumps(atual, salt=SALT)}
+        return {**atual, "confirmation": signing.dumps(atual, salt=SALT + sufixo)}
     if previa != atual:
         raise PedidoInvalido("Dados alterados. Consulte novamente.", 409)
     return {"aplicado": True, **executar()}
@@ -94,18 +93,15 @@ def _post(body):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def gestao_muse(request):
-    token = os.getenv("MUSE_MANAGEMENT_TOKEN", "").strip()
-    outros = ("MUSE_TOKEN", "IMPORT_TOKEN", "MUSE_CATEGORY_TOKEN", "MUSE_ROUTINE_TOKEN")
-    if token in {os.getenv(k, "").strip() for k in outros} or not _validar_bearer(
-        request.headers.get("Authorization", ""), token
-    ):
+    sufixo = sufixo_muse(request.headers.get("Authorization", ""), "MUSE_MANAGEMENT_TOKEN")
+    if sufixo is None:
         return JsonResponse({"erro": "Não autorizado."}, status=401)
     try:
         if request.method == "GET":
             return JsonResponse(_consultar(request))
         if request.content_type != "application/json":
             return JsonResponse({"erro": "Envie JSON."}, status=415)
-        return JsonResponse(_post(request.body))
+        return JsonResponse(_post(request.body, sufixo))
     except PedidoInvalido as exc:
         return JsonResponse({"erro": exc.motivo}, status=exc.status)
     except (ValueError, RecursionError, signing.BadSignature):

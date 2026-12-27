@@ -17,12 +17,14 @@
     <label for="{{ form.tipo.id_for_label }}">{{ form.tipo.label }}</label>
     {{ form.tipo }}
     {% if form.tipo.errors %}<p class="erro" id="{{ form.tipo.auto_id }}_error" role="alert">{{ form.tipo.errors|join:" " }}</p>{% endif %}
+    <div class="opcao-gasto">
     <label class="campo-checkbox" for="{{ form.entra_no_gasto.id_for_label }}">
       {{ form.entra_no_gasto }}
       <span>{{ form.entra_no_gasto.label }}</span>
     </label>
     {% if form.entra_no_gasto.help_text %}<p class="ajuda">{{ form.entra_no_gasto.help_text }}</p>{% endif %}
     {% if form.entra_no_gasto.errors %}<p class="erro" id="{{ form.entra_no_gasto.auto_id }}_error" role="alert">{{ form.entra_no_gasto.errors|join:" " }}</p>{% endif %}
+    </div>
     <label class="campo-checkbox" for="{{ form.ativa.id_for_label }}">
       {{ form.ativa }}
       <span>{{ form.ativa.label }}</span>
@@ -59,7 +61,7 @@
     <li class="movimento">
       <div class="movimento-conteudo">
         <div class="movimento-linha">
-          <span class="movimento-descricao">{{ categoria.nome }}{% if not categoria.entra_no_gasto %} · fora do gasto{% endif %}{% if not categoria.ativa %} · inativa{% endif %}</span>
+          <span class="movimento-descricao">{{ categoria.nome }}{% if not categoria.ativa %} · inativa{% endif %}</span>
           <a class="acao" href="{% url 'financas:editar_categoria' categoria.pk %}" aria-label="Editar categoria {{ categoria.nome }}">Editar</a>
         </div>
       </div>
