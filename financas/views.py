@@ -4,6 +4,7 @@ Fase 2 do plano (2026-11-01): a tela inicial responde, sem esforço, "quanto ten
 quanto gastei neste mês e o que está comprometido à frente".
 """
 
+import logging
 import os
 import secrets
 from datetime import date, timedelta
@@ -16,7 +17,20 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.management import call_command
 from django.db import transaction
-from django.db.models import Count, F, Q, Sum
+from django.db.models import (
+    BooleanField,
+    Case,
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Sum,
+    Value,
+    When,
+)
 from django.db.models.functions import Coalesce
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -44,6 +58,7 @@ from .forms import (
     MovimentoCategorizacaoForm,
     MovimentoRapidoForm,
     NomePerfilForm,
+    PrevistoAvulsoEdicaoForm,
     TarefaForm,
     ValorPagoForm,
 )
@@ -781,10 +796,60 @@ def _contexto_mes(
             or ZERO
         )
 
-    # Uma única consulta traz todos os previstos do mês (lista + totais).
+    # Uma única consulta traz todos os previstos do mês (lista + totais + metadados de histórico).
+    fixo_meses_pagos_sq = (
+        Previsto.objects.filter(
+            fixo_id=OuterRef("fixo_id"),
+            status__in=[Previsto.Status.IGNORADO, Previsto.Status.PAGO],
+        )
+        .values("fixo_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    entrada_meses_pagos_sq = (
+        Previsto.objects.filter(
+            entrada_fixa_id=OuterRef("entrada_fixa_id"),
+            status__in=[Previsto.Status.IGNORADO, Previsto.Status.PAGO],
+        )
+        .values("entrada_fixa_id")
+        .annotate(total=Count("id"))
+        .values("total")
+    )
+    fixo_tem_movimento_sq = Previsto.objects.filter(
+        fixo_id=OuterRef("fixo_id"),
+        movimento__isnull=False,
+    )
+    entrada_tem_movimento_sq = Previsto.objects.filter(
+        entrada_fixa_id=OuterRef("entrada_fixa_id"),
+        movimento__isnull=False,
+    )
     todos_do_mes = list(
         _previstos_do_mes(mes)
         .select_related("categoria", "fixo", "entrada_fixa")
+        .annotate(
+            meses_pagos=Case(
+                When(
+                    fixo_id__isnull=False,
+                    then=Coalesce(Subquery(fixo_meses_pagos_sq), Value(0)),
+                ),
+                When(
+                    entrada_fixa_id__isnull=False,
+                    then=Coalesce(Subquery(entrada_meses_pagos_sq), Value(0)),
+                ),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+            tem_movimento_vinculado=Case(
+                When(fixo_id__isnull=False, then=Exists(fixo_tem_movimento_sq)),
+                When(
+                    entrada_fixa_id__isnull=False,
+                    then=Exists(entrada_tem_movimento_sq),
+                ),
+                When(movimento__isnull=False, then=Value(True)),
+                default=Value(False),
+                output_field=BooleanField(),
+            ),
+        )
         .order_by(F("vencimento").asc(nulls_last=True), "id")
     )
     lista_previstos = [
@@ -1058,23 +1123,92 @@ def previstos(request):
     return _com_vary_htmx(render(request, "previstos.html", contexto))
 
 
+def _responder_acao_mes(request, texto, *, tipo="sucesso", mes=None, voltar=""):
+    """Responde uma ação de cadastro/previsto no painel HTMX do Mês ou com redirect."""
+    if _eh_htmx_painel_mes(request):
+        alvo_mes = mes or _mes_de_valor(request.POST.get("mes", ""))
+        contexto = _contexto_mes(
+            request,
+            alvo_mes,
+            aviso_painel={"texto": texto, "tipo": tipo},
+            parcial=True,
+        )
+        return _com_vary_htmx(render(request, "_painel_mes.html", contexto))
+
+    if tipo == "erro":
+        messages.error(request, texto)
+    elif tipo == "info":
+        messages.info(request, texto)
+    else:
+        messages.success(request, texto)
+
+    if voltar == "cadastros":
+        return redirect("financas:cadastros")
+    if mes is not None:
+        return redirect(_url_do_mes("financas:previstos", mes))
+    mes_post = request.POST.get("mes", "").strip()
+    if mes_post:
+        return redirect(_url_do_mes("financas:previstos", _mes_de_valor(mes_post)))
+    return redirect("financas:previstos")
+
+
 @login_required
 def cadastros(request):
     """Gastos fixos, gastos variáveis e entradas que se repetem, fora do mês.
 
     A tela Mês mostra o mês; esta mostra os cadastros que geram as contas de
     cada mês. Editar vale do mês atual para frente; desativar para de gerar os
-    meses seguintes e não apaga o histórico.
+    meses seguintes e não apaga o histórico; excluir apaga o cadastro e seus
+    previstos (exceto quando algum previsto tem lançamento vinculado).
     """
-    gastos_fixos = GastoFixo.objects.filter(
-        natureza=NaturezaGasto.FIXO
-    ).select_related("categoria", "conta").order_by("descricao")
-    gastos_variaveis = GastoFixo.objects.filter(
-        natureza=NaturezaGasto.VARIAVEL
-    ).select_related("categoria", "conta").order_by("descricao")
-    entradas_fixas = EntradaFixa.objects.select_related(
-        "categoria", "conta"
-    ).order_by("descricao")
+    anotacoes_gasto = {
+        "meses_pagos": Count(
+            "previstos",
+            filter=Q(
+                previstos__status__in=[
+                    Previsto.Status.IGNORADO,
+                    Previsto.Status.PAGO,
+                ]
+            ),
+        ),
+        "tem_movimento_vinculado": Exists(
+            Previsto.objects.filter(
+                fixo_id=OuterRef("pk"), movimento__isnull=False
+            )
+        ),
+    }
+    gastos_fixos = (
+        GastoFixo.objects.filter(natureza=NaturezaGasto.FIXO)
+        .select_related("categoria", "conta")
+        .annotate(**anotacoes_gasto)
+        .order_by("descricao")
+    )
+    gastos_variaveis = (
+        GastoFixo.objects.filter(natureza=NaturezaGasto.VARIAVEL)
+        .select_related("categoria", "conta")
+        .annotate(**anotacoes_gasto)
+        .order_by("descricao")
+    )
+    entradas_fixas = (
+        EntradaFixa.objects.select_related("categoria", "conta")
+        .annotate(
+            meses_pagos=Count(
+                "previstos",
+                filter=Q(
+                    previstos__status__in=[
+                        Previsto.Status.IGNORADO,
+                        Previsto.Status.PAGO,
+                    ]
+                ),
+            ),
+            tem_movimento_vinculado=Exists(
+                Previsto.objects.filter(
+                    entrada_fixa_id=OuterRef("pk"), movimento__isnull=False
+                )
+            ),
+        )
+        .order_by("descricao")
+    )
     return render(
         request,
         "cadastros.html",
@@ -1105,10 +1239,22 @@ def editar_gasto_fixo(request, pk):
         messages.success(request, f"{rotulo} atualizado: {gasto.descricao}")
         return redirect("financas:previstos")
 
+    meses_pagos = gasto.previstos.filter(
+        status__in=[Previsto.Status.IGNORADO, Previsto.Status.PAGO]
+    ).count()
+    tem_movimento_vinculado = gasto.previstos.filter(
+        movimento__isnull=False
+    ).exists()
     return render(
         request,
         "editar_gasto_fixo.html",
-        {"form": form, "gasto": gasto, "eh_variavel": eh_variavel},
+        {
+            "form": form,
+            "gasto": gasto,
+            "eh_variavel": eh_variavel,
+            "meses_pagos": meses_pagos,
+            "tem_movimento_vinculado": tem_movimento_vinculado,
+        },
     )
 
 
@@ -1120,9 +1266,14 @@ def desativar_gasto_fixo(request, pk):
     gasto = get_object_or_404(GastoFixo.objects.select_for_update(), pk=pk)
     eh_variavel = gasto.natureza == NaturezaGasto.VARIAVEL
     rotulo = "Gasto variável" if eh_variavel else "Gasto fixo"
+    voltar = request.POST.get("voltar", "")
     if not gasto.ativo:
-        messages.info(request, f"Este {rotulo.lower()} já está inativo.")
-        return redirect("financas:previstos")
+        return _responder_acao_mes(
+            request,
+            f"Este {rotulo.lower()} já está inativo.",
+            tipo="info",
+            voltar=voltar,
+        )
 
     gasto.ativo = False
     gasto.save(update_fields=["ativo"])
@@ -1135,10 +1286,37 @@ def desativar_gasto_fixo(request, pk):
     texto = f"{rotulo} desativado: {gasto.descricao}."
     if removidos:
         texto += f" O {rotulo.lower()} aberto deste mês foi removido."
-    messages.success(request, texto)
-    if request.POST.get("voltar") == "cadastros":
-        return redirect("financas:cadastros")
-    return redirect("financas:previstos")
+    return _responder_acao_mes(request, texto, voltar=voltar)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def excluir_gasto_fixo(request, pk):
+    """Exclui o cadastro de gasto fixo/variável e todos os seus previstos.
+
+    Recusa se algum previsto estiver vinculado a um Movimento antigo (integridade
+    do histórico bancário/manual).
+    """
+    gasto = get_object_or_404(GastoFixo.objects.select_for_update(), pk=pk)
+    eh_variavel = gasto.natureza == NaturezaGasto.VARIAVEL
+    rotulo = "Gasto variável" if eh_variavel else "Gasto fixo"
+    voltar = request.POST.get("voltar", "")
+
+    if gasto.previstos.filter(movimento__isnull=False).exists():
+        return _responder_acao_mes(
+            request,
+            f"Não é possível excluir {gasto.descricao}: existe pagamento vinculado a lançamento. Use Desativar.",
+            tipo="erro",
+            voltar=voltar,
+        )
+
+    descricao = gasto.descricao
+    gasto.previstos.all().delete()
+    gasto.delete()
+    return _responder_acao_mes(
+        request, f"{rotulo} excluído: {descricao}.", voltar=voltar
+    )
 
 
 @login_required
@@ -1234,10 +1412,140 @@ def editar_entrada_fixa(request, pk):
         )
         return redirect("financas:previstos")
 
+    meses_pagos = entrada.previstos.filter(
+        status__in=[Previsto.Status.IGNORADO, Previsto.Status.PAGO]
+    ).count()
+    tem_movimento_vinculado = entrada.previstos.filter(
+        movimento__isnull=False
+    ).exists()
     return render(
         request,
         "editar_entrada_fixa.html",
-        {"form": form, "entrada": entrada},
+        {
+            "form": form,
+            "entrada": entrada,
+            "meses_pagos": meses_pagos,
+            "tem_movimento_vinculado": tem_movimento_vinculado,
+        },
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def desativar_entrada_fixa(request, pk):
+    """Desativa a entrada fixa e apaga o previsto aberto do mês corrente."""
+    entrada = get_object_or_404(EntradaFixa.objects.select_for_update(), pk=pk)
+    voltar = request.POST.get("voltar", "")
+    if not entrada.ativo:
+        return _responder_acao_mes(
+            request,
+            "Esta entrada fixa já está inativa.",
+            tipo="info",
+            voltar=voltar,
+        )
+
+    entrada.ativo = False
+    entrada.save(update_fields=["ativo"])
+    removidos, _ = Previsto.objects.filter(
+        entrada_fixa=entrada,
+        competencia=timezone.localdate().replace(day=1),
+        status=Previsto.Status.ABERTO,
+    ).delete()
+
+    texto = f"Entrada fixa desativada: {entrada.descricao}."
+    if removidos:
+        texto += " A entrada aberta deste mês foi removida."
+    return _responder_acao_mes(request, texto, voltar=voltar)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def excluir_entrada_fixa(request, pk):
+    """Exclui a entrada fixa e todos os seus previstos, salvo se houver lançamento vinculado."""
+    entrada = get_object_or_404(EntradaFixa.objects.select_for_update(), pk=pk)
+    voltar = request.POST.get("voltar", "")
+
+    if entrada.previstos.filter(movimento__isnull=False).exists():
+        return _responder_acao_mes(
+            request,
+            f"Não é possível excluir {entrada.descricao}: existe recebimento vinculado a lançamento. Use Desativar.",
+            tipo="erro",
+            voltar=voltar,
+        )
+
+    descricao = entrada.descricao
+    entrada.previstos.all().delete()
+    entrada.delete()
+    return _responder_acao_mes(
+        request, f"Entrada fixa excluída: {descricao}.", voltar=voltar
+    )
+
+
+@login_required
+def editar_previsto(request, pk):
+    """Edita um gasto parcelado ou pontual (Previsto sem cadastro recorrente)."""
+    previsto = get_object_or_404(Previsto, pk=pk)
+    if previsto.fixo_id:
+        return redirect("financas:editar_gasto_fixo", pk=previsto.fixo_id)
+    if previsto.entrada_fixa_id:
+        return redirect(
+            "financas:editar_entrada_fixa", pk=previsto.entrada_fixa_id
+        )
+    mes = _mes_do_previsto(previsto)
+    if previsto.movimento_id:
+        messages.error(
+            request,
+            "Não é possível editar: este gasto está vinculado a um lançamento.",
+        )
+        return redirect(_url_do_mes("financas:previstos", mes))
+
+    form = PrevistoAvulsoEdicaoForm(request.POST or None, instance=previsto)
+    if request.method == "POST" and form.is_valid():
+        previsto = form.save()
+        messages.success(request, f"Gasto atualizado: {previsto.descricao}")
+        return redirect(
+            _url_do_mes("financas:previstos", _mes_do_previsto(previsto))
+        )
+
+    return render(
+        request,
+        "editar_previsto.html",
+        {
+            "form": form,
+            "previsto": previsto,
+            "mes_voltar": mes,
+        },
+    )
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def excluir_previsto(request, pk):
+    """Exclui somente este gasto parcelado ou pontual (Previsto sem cadastro recorrente)."""
+    previsto = get_object_or_404(Previsto.objects.select_for_update(), pk=pk)
+    mes = _mes_do_previsto(previsto)
+    if previsto.fixo_id or previsto.entrada_fixa_id:
+        return _responder_acao_mes(
+            request,
+            "Este item vem de um cadastro recorrente. Use as opções do cadastro.",
+            tipo="erro",
+            mes=mes,
+        )
+    if previsto.movimento_id:
+        return _responder_acao_mes(
+            request,
+            f"Não é possível excluir {previsto.descricao}: está vinculado a um lançamento.",
+            tipo="erro",
+            mes=mes,
+        )
+
+    descricao = previsto.descricao
+    previsto.delete()
+    return _responder_acao_mes(
+        request, f"Gasto excluído: {descricao}.", mes=mes
     )
 
 
@@ -2227,6 +2535,8 @@ def excluir_meta_anual(request, pk):
 
 from .pluggy_api import ErroConfiguracaoPluggy, ler_conexoes_pluggy
 
+logger = logging.getLogger(__name__)
+
 
 def _executar_importacao_pluggy(desde):
     """Roda `importar_pluggy` para todas as conexões configuradas no ambiente.
@@ -2286,6 +2596,9 @@ def importar_pluggy_tarefa(request):
     `X-Import-Token`, comparado com `IMPORT_TOKEN` do ambiente. Sem login e sem
     CSRF, porque não há sessão. Suporta `PLUGGY_CONEXOES` (múltiplas contas) e
     o modo legado (`IMPORT_CONTA`).
+
+    A resposta sai do servidor e pode parar num log público, então leva só
+    quantidades. Nome, número e id de conta ficam no log do servidor.
     """
     token = os.getenv("IMPORT_TOKEN", "").strip()
     recebido = request.headers.get("X-Import-Token", "").strip()
@@ -2296,27 +2609,20 @@ def importar_pluggy_tarefa(request):
     # 7 dias basta e evita reprocessar todo o histórico a cada execução.
     desde = (timezone.localdate() - timedelta(days=7)).isoformat()
     try:
-        sucessos, falhas, resumo, multi = _executar_importacao_pluggy(desde)
+        sucessos, falhas, resumo, _multi = _executar_importacao_pluggy(desde)
     except ErroConfiguracaoPluggy as erro:
-        return JsonResponse({"erro": str(erro)}, status=500)
+        logger.error("Importação da Pluggy sem configuração válida: %s", erro)
+        return JsonResponse(
+            {"ok": False, "erro": "Configuração incompleta; veja o log do servidor."},
+            status=500,
+        )
 
+    corpo = {"ok": not falhas, "atualizadas": len(sucessos), "falhas": len(falhas)}
     if falhas:
-        if multi:
-            return JsonResponse(
-                {
-                    "ok": False,
-                    "atualizadas": sucessos,
-                    "erros": {nome: motivo for nome, motivo in falhas},
-                    "resumo": resumo,
-                },
-                status=500,
-            )
-        return JsonResponse({"erro": falhas[0][1]}, status=500)
-
-    corpo = {"ok": True, "resumo": resumo}
-    if multi:
-        corpo["conexoes"] = sucessos
-    return JsonResponse(corpo)
+        detalhes = "; ".join(f"{nome}: {motivo}" for nome, motivo in falhas)
+        logger.error("Falha na importação da Pluggy: %s\n%s", detalhes, resumo)
+        corpo["erro"] = "Falha na importação; veja o log do servidor."
+    return JsonResponse(corpo, status=500 if falhas else 200)
 
 
 @login_required

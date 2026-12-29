@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block titulo %}Editar gasto previsto{% endblock %}
+
+{% block conteudo %}
+<h1 class="titulo-pagina">Editar gasto previsto</h1>
+
+<form method="post" class="formulario-rapido">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<p class="erro" role="alert">{{ form.non_field_errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.descricao.id_for_label }}">{{ form.descricao.label }}</label>
+  {{ form.descricao }}
+  {% if form.descricao.errors %}<p class="erro" id="{{ form.descricao.auto_id }}_error" role="alert">{{ form.descricao.errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.valor.id_for_label }}">{{ form.valor.label }}</label>
+  {{ form.valor }}
+  {% if form.valor.errors %}<p class="erro" id="{{ form.valor.auto_id }}_error" role="alert">{{ form.valor.errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.vencimento.id_for_label }}">{{ form.vencimento.label }}</label>
+  {{ form.vencimento }}
+  {% if form.vencimento.errors %}<p class="erro" id="{{ form.vencimento.auto_id }}_error" role="alert">{{ form.vencimento.errors|join:" " }}</p>{% endif %}
+  <label for="{{ form.categoria.id_for_label }}">{{ form.categoria.label }}</label>
+  {{ form.categoria }}
+  {% if form.categoria.errors %}<p class="erro" id="{{ form.categoria.auto_id }}_error" role="alert">{{ form.categoria.errors|join:" " }}</p>{% endif %}
+  <button type="submit" class="botao-primario">Salvar</button>
+</form>
+
+<div class="movimento-acoes">
+  <form method="post" action="{% url 'financas:excluir_previsto' previsto.pk %}" onsubmit="return confirm('Excluir {{ previsto.descricao|escapejs }}? Esta parcela será apagada deste mês.');">
+    {% csrf_token %}
+    <input type="hidden" name="mes" value="{{ mes_voltar|date:'Y-m' }}">
+    <button type="submit" class="acao acao-perigo">Excluir</button>
+  </form>
+</div>
+
+<p class="voltar"><a href="{% url 'financas:previstos' %}?mes={{ mes_voltar|date:'Y-m' }}">Voltar para o mês</a></p>
+{% endblock %}

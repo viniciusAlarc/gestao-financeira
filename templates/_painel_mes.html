@@ -13,7 +13,13 @@
 </header>
 
 {% if aviso_painel %}
+  {% if aviso_painel.tipo == "sucesso" %}
+  <p class="mensagem mensagem-success aviso-painel-mes" role="status">{{ aviso_painel.texto }}</p>
+  {% elif aviso_painel.tipo == "info" %}
+  <p class="mensagem mensagem-info aviso-painel-mes" role="status">{{ aviso_painel.texto }}</p>
+  {% else %}
   <p class="erro" role="alert">{{ aviso_painel.texto }}</p>
+  {% endif %}
 {% endif %}
 
 {% if not conta_padrao %}
@@ -148,7 +154,16 @@
   {% if previstos_receita %}
   <ul class="previstos">
     {% for previsto in previstos_receita %}
-    <li class="previsto entrada{% if previsto.status == 'ignorado' %} pago{% endif %}">
+    <li class="previsto entrada{% if previsto.status == 'ignorado' %} pago{% endif %}"
+        data-acoes-item
+        data-item-titulo="{{ previsto.descricao }}"
+        data-item-tipo="{% if previsto.entrada_fixa_id %}entrada{% else %}parcela{% endif %}"
+        data-item-editar-url="{% if previsto.entrada_fixa_id %}{% url 'financas:editar_entrada_fixa' previsto.entrada_fixa_id %}{% else %}{% url 'financas:editar_previsto' previsto.pk %}{% endif %}"
+        data-item-desativar-url="{% if previsto.entrada_fixa_id and previsto.entrada_fixa.ativo %}{% url 'financas:desativar_entrada_fixa' previsto.entrada_fixa_id %}{% endif %}"
+        data-item-excluir-url="{% if not previsto.tem_movimento_vinculado %}{% if previsto.entrada_fixa_id %}{% url 'financas:excluir_entrada_fixa' previsto.entrada_fixa_id %}{% else %}{% url 'financas:excluir_previsto' previsto.pk %}{% endif %}{% endif %}"
+        data-item-meses-pagos="{{ previsto.meses_pagos|default:0 }}"
+        data-item-mes="{{ mes_atual|date:'Y-m' }}">
+      <div class="previsto-linha">
       <form method="post" action="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" hx-post="{% if previsto.status == 'ignorado' %}{% url 'financas:reabrir_previsto' previsto.pk %}{% else %}{% url 'financas:ignorar_previsto' previsto.pk %}{% endif %}" hx-target="#painel-mes" hx-swap="outerHTML" hx-trigger="change" class="previsto-check">
         {% csrf_token %}
         <input type="checkbox" id="recebido-{{ previsto.pk }}"{% if previsto.status == 'ignorado' %} checked{% endif %} aria-label="{% if previsto.status == 'ignorado' %}Desmarcar recebido: {{ previsto.descricao }}{% else %}Marcar como recebido: {{ previsto.descricao }}{% endif %}">
@@ -168,6 +183,8 @@
         </label>
         <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Recebido{% endif %}</button></noscript>
       </form>
+      <button type="button" class="previsto-menu-btn" data-abrir-acoes-item aria-label="Mais ações para {{ previsto.descricao }}" title="Mais ações"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-mais"/></svg></button>
+      </div>
     </li>
     {% endfor %}
   </ul>
@@ -202,7 +219,16 @@
         <h3 class="grupo-titulo">{{ grupo.titulo }}</h3>
         <ul class="previstos">
           {% for previsto in grupo.itens %}
-          <li class="previsto{% if previsto.status == 'ignorado' %} pago{% endif %}{% if previsto.eh_variavel %} variavel{% endif %}">
+          <li class="previsto{% if previsto.status == 'ignorado' %} pago{% endif %}{% if previsto.eh_variavel %} variavel{% endif %}"
+              data-acoes-item
+              data-item-titulo="{{ previsto.descricao }}"
+              data-item-tipo="{% if previsto.fixo_id %}{% if previsto.eh_variavel %}variavel{% else %}fixo{% endif %}{% else %}parcela{% endif %}"
+              data-item-editar-url="{% if previsto.fixo_id %}{% url 'financas:editar_gasto_fixo' previsto.fixo_id %}{% else %}{% url 'financas:editar_previsto' previsto.pk %}{% endif %}"
+              data-item-desativar-url="{% if previsto.fixo_id and previsto.fixo.ativo %}{% url 'financas:desativar_gasto_fixo' previsto.fixo_id %}{% endif %}"
+              data-item-excluir-url="{% if not previsto.tem_movimento_vinculado %}{% if previsto.fixo_id %}{% url 'financas:excluir_gasto_fixo' previsto.fixo_id %}{% else %}{% url 'financas:excluir_previsto' previsto.pk %}{% endif %}{% endif %}"
+              data-item-meses-pagos="{{ previsto.meses_pagos|default:0 }}"
+              data-item-mes="{{ mes_atual|date:'Y-m' }}">
+            <div class="previsto-linha">
             {% if previsto.eh_variavel and previsto.status == 'aberto' %}
             <form method="post" action="{% url 'financas:ignorar_previsto' previsto.pk %}" hx-post="{% url 'financas:ignorar_previsto' previsto.pk %}" hx-target="#painel-mes" hx-swap="outerHTML" class="previsto-check previsto-check-variavel">
               {% csrf_token %}
@@ -264,6 +290,8 @@
               <noscript><button type="submit" class="acao">{% if previsto.status == 'ignorado' %}Desmarcar{% else %}Pago{% endif %}</button></noscript>
             </form>
             {% endif %}
+            <button type="button" class="previsto-menu-btn" data-abrir-acoes-item aria-label="Mais ações para {{ previsto.descricao }}" title="Mais ações"><svg class="icone" aria-hidden="true" focusable="false"><use href="#i-mais"/></svg></button>
+            </div>
           </li>
           {% endfor %}
         </ul>
@@ -285,4 +313,37 @@
   {% include "_resumo_plano.html" with entradas=entradas_planejadas_mes fixos=compromissos_planejados_mes variaveis=variaveis_planejados_mes only %}
   <strong class="{% if livre < 0 %}alerta{% endif %}">Livre no mês <span>{{ livre|dinheiro }}</span></strong>
 </div>
+
+<dialog id="mes-acoes-dialog" class="folha-acoes" aria-labelledby="mes-acoes-titulo">
+  <div class="folha-acoes-corpo">
+    <input type="hidden" data-mes-csrf value="{{ csrf_token }}">
+    <header class="folha-acoes-cabecalho">
+      <p class="folha-acoes-tipo" data-folha-tipo></p>
+      <h2 id="mes-acoes-titulo" class="folha-acoes-titulo" data-folha-titulo></h2>
+    </header>
+
+    <div class="folha-acoes-lista" data-estagio="menu">
+      <a class="folha-acao" href="#" data-folha-editar>Editar</a>
+      <button type="button" class="folha-acao" data-folha-desativar hidden>Desativar</button>
+      <button type="button" class="folha-acao folha-acao-perigo" data-folha-excluir hidden>Excluir de vez</button>
+      <p class="folha-acoes-nota" data-folha-bloqueio hidden>Vinculado a lançamento antigo: use Desativar para manter o histórico.</p>
+      <button type="button" class="botao-secundario" data-folha-fechar>Cancelar</button>
+    </div>
+
+    <div class="folha-acoes-confirmacao" data-estagio="confirmar" hidden>
+      <p class="folha-acoes-mensagem" data-folha-mensagem></p>
+      <form method="post" class="folha-acoes-form" hx-boost="false" data-folha-form-alternativo hidden>
+        {% csrf_token %}
+        <input type="hidden" name="mes" value="{{ mes_atual|date:'Y-m' }}" data-folha-mes>
+        <button type="submit" class="botao-primario" data-folha-botao-alternativo>Só desativar</button>
+      </form>
+      <form method="post" class="folha-acoes-form" hx-boost="false" data-folha-form-principal>
+        {% csrf_token %}
+        <input type="hidden" name="mes" value="{{ mes_atual|date:'Y-m' }}" data-folha-mes>
+        <button type="submit" class="folha-acao folha-acao-perigo-solido" data-folha-botao-principal>Excluir de vez</button>
+      </form>
+      <button type="button" class="botao-secundario" data-folha-voltar>Voltar</button>
+    </div>
+  </div>
+</dialog>
 </div>

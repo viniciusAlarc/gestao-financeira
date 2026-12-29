@@ -199,3 +199,194 @@
   margin: 0;
   padding: 0.5rem 0.875rem;
 }
+
+/* Ações por item na tela Mês: segurar no celular + botão discreto "⋯" (2026-12-29). */
+.aviso-painel-mes {
+  margin: 0 0 1rem;
+}
+
+.previsto-linha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem;
+}
+
+.previsto-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -0.5rem -0.5rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio-pequeno);
+  background: transparent;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+
+.previsto-menu-btn:hover,
+.previsto-menu-btn:active {
+  background: var(--superficie-suave);
+  color: var(--texto);
+}
+
+.previsto[data-acoes-item] {
+  transition: background-color 0.12s ease;
+}
+
+.previsto[data-acoes-item] .previsto-rotulo {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.previsto.segurando {
+  background: var(--superficie-suave);
+  border-radius: var(--raio-pequeno);
+}
+
+.acao-perigo {
+  color: var(--negativo);
+}
+
+.acao-perigo:hover {
+  color: var(--negativo);
+}
+
+/* Folha de ações (<dialog>): bottom sheet no celular e modal compacto no desktop.
+   Sem gradiente, sem filete colorido em aresta e sem sombra pesada (G19). */
+.folha-acoes {
+  width: min(100%, 24rem);
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+.folha-acoes::backdrop {
+  background: rgb(22 36 27 / 42%);
+}
+
+.folha-acoes-corpo {
+  padding: 1.25rem;
+}
+
+.folha-acoes-cabecalho {
+  margin: 0 0 1rem;
+}
+
+.folha-acoes-tipo {
+  margin: 0 0 0.25rem;
+  color: var(--texto-suave);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.folha-acoes-titulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.folha-acoes-lista,
+.folha-acoes-confirmacao {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.folha-acoes-lista[hidden],
+.folha-acoes-confirmacao[hidden],
+.folha-acoes-form[hidden],
+.folha-acao[hidden],
+.folha-acoes-nota[hidden] {
+  display: none;
+}
+
+.folha-acoes-form {
+  margin: 0;
+}
+
+.folha-acao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio-pequeno);
+  background: var(--fundo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.folha-acao:hover {
+  background: var(--superficie-suave);
+}
+
+.folha-acao-perigo {
+  border-color: #e2c3bc;
+  background: #f4e4df;
+  color: var(--negativo);
+}
+
+.folha-acao-perigo:hover {
+  background: #ecd3cc;
+}
+
+.folha-acao-perigo-solido {
+  border-color: var(--negativo);
+  background: var(--negativo);
+  color: #fffdf7;
+}
+
+.folha-acao-perigo-solido:hover {
+  background: #872f20;
+}
+
+.folha-acoes-mensagem {
+  margin: 0 0 0.5rem;
+  color: var(--texto-medio);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.folha-acoes-nota {
+  margin: 0.25rem 0;
+  color: var(--texto-suave);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.folha-acoes .botao-secundario {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 719px) {
+  .folha-acoes {
+    width: 100%;
+    margin: auto 0 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: var(--raio) var(--raio) 0 0;
+  }
+
+  .folha-acoes-corpo {
+    padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  }
+}

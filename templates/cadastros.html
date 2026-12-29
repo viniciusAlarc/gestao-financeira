@@ -35,6 +35,13 @@
                 <button type="submit" class="acao">Desativar</button>
               </form>
               {% endif %}
+              {% if not gasto.tem_movimento_vinculado %}
+              <form method="post" action="{% url 'financas:excluir_gasto_fixo' gasto.pk %}" onsubmit="return confirm('{% if gasto.meses_pagos %}Excluir {{ gasto.descricao|escapejs }} de vez? Este cadastro já foi pago em {{ gasto.meses_pagos }} {% if gasto.meses_pagos == 1 %}mês{% else %}meses{% endif %} e todo o histórico dele será apagado. Para manter o histórico, use Desativar.{% else %}Excluir {{ gasto.descricao|escapejs }} de vez? O cadastro e os lançamentos previstos dele serão apagados.{% endif %}');">
+                {% csrf_token %}
+                <input type="hidden" name="voltar" value="cadastros">
+                <button type="submit" class="acao acao-perigo">Excluir</button>
+              </form>
+              {% endif %}
             </div>
           </div>
         </li>
@@ -66,6 +73,13 @@
                 <button type="submit" class="acao">Desativar</button>
               </form>
               {% endif %}
+              {% if not gasto.tem_movimento_vinculado %}
+              <form method="post" action="{% url 'financas:excluir_gasto_fixo' gasto.pk %}" onsubmit="return confirm('{% if gasto.meses_pagos %}Excluir {{ gasto.descricao|escapejs }} de vez? Este cadastro já foi pago em {{ gasto.meses_pagos }} {% if gasto.meses_pagos == 1 %}mês{% else %}meses{% endif %} e todo o histórico dele será apagado. Para manter o histórico, use Desativar.{% else %}Excluir {{ gasto.descricao|escapejs }} de vez? O cadastro e os lançamentos previstos dele serão apagados.{% endif %}');">
+                {% csrf_token %}
+                <input type="hidden" name="voltar" value="cadastros">
+                <button type="submit" class="acao acao-perigo">Excluir</button>
+              </form>
+              {% endif %}
             </div>
           </div>
         </li>
@@ -90,6 +104,20 @@
             </div>
             <div class="movimento-acoes">
               <a class="acao" href="{% url 'financas:editar_entrada_fixa' entrada.pk %}">Editar</a>
+              {% if entrada.ativo %}
+              <form method="post" action="{% url 'financas:desativar_entrada_fixa' entrada.pk %}" onsubmit="return confirm('Desativar {{ entrada.descricao|escapejs }}? A entrada aberta deste mês será removida.');">
+                {% csrf_token %}
+                <input type="hidden" name="voltar" value="cadastros">
+                <button type="submit" class="acao">Desativar</button>
+              </form>
+              {% endif %}
+              {% if not entrada.tem_movimento_vinculado %}
+              <form method="post" action="{% url 'financas:excluir_entrada_fixa' entrada.pk %}" onsubmit="return confirm('{% if entrada.meses_pagos %}Excluir {{ entrada.descricao|escapejs }} de vez? Esta entrada já foi marcada em {{ entrada.meses_pagos }} {% if entrada.meses_pagos == 1 %}mês{% else %}meses{% endif %} e todo o histórico dela será apagado. Para manter o histórico, use Desativar.{% else %}Excluir {{ entrada.descricao|escapejs }} de vez? O cadastro e os lançamentos previstos dela serão apagados.{% endif %}');">
+                {% csrf_token %}
+                <input type="hidden" name="voltar" value="cadastros">
+                <button type="submit" class="acao acao-perigo">Excluir</button>
+              </form>
+              {% endif %}
             </div>
           </div>
         </li>

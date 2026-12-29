@@ -97,6 +97,7 @@ O saldo do Início soma só as contas ativas
 | `docs-dev/a-codar/01-plano-desenvolvimento.md` | O plano e as fases da v1                                        |
 | `docs-dev/a-codar/05-compromissos-e-destinacoes.md` | Decisão e plano da separação entre gasto fixo e gasto variável (26/11) |
 | `docs-dev/a-codar/06-reestruturacao-ux.md` | Plano e fases da reestruturação de UX (27/11; F1 a F6 concluídas no código em 29/11; conferência no celular pendente) |
+| `docs-dev/a-codar/07-app-para-outras-pessoas.md` | Plano para oferecer o app a outras pessoas com atualização automática (29/12; decisões fechadas, Fase 0 codada) |
 | `docs-dev/a-codar/briefing-descoberta.md`      | Descoberta do produto, decisões D1–D6, perguntas em aberto (G7) |
 | `docs-dev/guias/OPERACAO.md`                   | Como subir, derrubar e o que olhar quando não sobe (G14)        |
 | `docs-dev/guias/DESIGN.md`                     | Antes de criar ou revisar peça visual (G19)                     |

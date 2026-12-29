@@ -22,6 +22,7 @@ from .models import (
     MetaAnual,
     Movimento,
     NaturezaGasto,
+    Previsto,
     Tarefa,
     TipoValor,
 )
@@ -309,6 +310,58 @@ class GastoVariavelForm(GastoFixoForm):
         self.fields["dia_vencimento"].help_text = (
             "Deixe em branco se não tiver dia fixo no mês."
         )
+
+
+class PrevistoAvulsoEdicaoForm(forms.ModelForm):
+    """Edição de um gasto parcelado ou pontual (Previsto sem cadastro recorrente)."""
+
+    valor = ValorBrasileiroField(
+        label="Valor",
+        max_digits=15,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.TextInput(
+            attrs={
+                "class": "campo",
+                "inputmode": "decimal",
+                "autocomplete": "off",
+                "placeholder": "0,00",
+            }
+        ),
+    )
+    vencimento = forms.DateField(
+        label="Vencimento",
+        required=True,
+        input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(
+            attrs={"class": "campo", "type": "date"}, format="%Y-%m-%d"
+        ),
+    )
+
+    class Meta:
+        model = Previsto
+        fields = ["descricao", "valor", "vencimento", "categoria"]
+        labels = {
+            "descricao": "Descrição",
+            "vencimento": "Vencimento",
+            "categoria": "Categoria",
+        }
+        widgets = {
+            "descricao": forms.TextInput(attrs={"class": "campo"}),
+            "categoria": forms.Select(attrs={"class": "campo"}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        tipo = self.instance.tipo if self.instance.pk else TipoValor.DESPESA
+        if self.instance.pk and self.instance.vencimento is None:
+            self.fields["vencimento"].required = False
+        categorias = Categoria.objects.filter(ativa=True, tipo=tipo)
+        if self.instance.pk and self.instance.categoria_id:
+            categorias = Categoria.objects.filter(
+                Q(ativa=True, tipo=tipo) | Q(pk=self.instance.categoria_id)
+            )
+        _opcoes_de_categoria(self.fields["categoria"], categorias)
 
 
 class ValorPagoForm(forms.Form):

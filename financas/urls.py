@@ -49,6 +49,21 @@ urlpatterns = [
         name="desativar_gasto_fixo",
     ),
     path(
+        "previstos/fixos/<int:pk>/excluir/",
+        views.excluir_gasto_fixo,
+        name="excluir_gasto_fixo",
+    ),
+    path(
+        "previstos/entradas/<int:pk>/desativar/",
+        views.desativar_entrada_fixa,
+        name="desativar_entrada_fixa",
+    ),
+    path(
+        "previstos/entradas/<int:pk>/excluir/",
+        views.excluir_entrada_fixa,
+        name="excluir_entrada_fixa",
+    ),
+    path(
         "previstos/destinacoes/<int:pk>/editar/",
         views.editar_destinacao,
         name="editar_destinacao",
@@ -133,6 +148,16 @@ urlpatterns = [
         "categorias/<int:pk>/editar/",
         views.editar_categoria,
         name="editar_categoria",
+    ),
+    path(
+        "previstos/<int:pk>/editar/",
+        views.editar_previsto,
+        name="editar_previsto",
+    ),
+    path(
+        "previstos/<int:pk>/excluir/",
+        views.excluir_previsto,
+        name="excluir_previsto",
     ),
     path(
         "previstos/<int:pk>/paguei/",

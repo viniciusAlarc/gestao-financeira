@@ -1023,10 +1023,10 @@ class ImportarPluggyTarefaTests(TestCase):
         self.assertEqual(resposta.status_code, 200)
         dados = resposta.json()
         self.assertTrue(dados["ok"])
-        self.assertEqual(dados["conexoes"], ["vinicius", "kethlen"])
+        self.assertEqual(dados["atualizadas"], 2)
         self.assertEqual(chamada.call_count, 2)
 
-    def test_multiplas_conexoes_falha_parcial_retorna_500_com_detalhe(self):
+    def test_multiplas_conexoes_falha_parcial_retorna_500_com_quantidades(self):
         ambiente = {
             "IMPORT_TOKEN": "token-certo",
             "PLUGGY_CONEXOES": "vinicius,kethlen",
@@ -1052,6 +1052,6 @@ class ImportarPluggyTarefaTests(TestCase):
         self.assertEqual(resposta.status_code, 500)
         dados = resposta.json()
         self.assertFalse(dados["ok"])
-        self.assertEqual(dados["atualizadas"], ["vinicius"])
-        self.assertIn("kethlen", dados["erros"])
+        self.assertEqual(dados["atualizadas"], 1)
+        self.assertEqual(dados["falhas"], 1)
 

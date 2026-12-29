@@ -15,6 +15,9 @@ jobs:
     steps:
       - name: Chamar o endpoint do app
         run: |
-          curl --fail-with-body -sS --max-time 300 -X POST \
+          # O log deste repositório é público: o corpo da resposta nunca é impresso.
+          # O detalhe de uma falha fica no Error log do PythonAnywhere.
+          curl --fail -sS --max-time 300 -X POST \
+            --output /dev/null --write-out "HTTP %{http_code}\n" \
             "https://viniciusapps.pythonanywhere.com/tarefas/importar-pluggy/" \
             -H "X-Import-Token: ${{ secrets.IMPORT_TOKEN }}"

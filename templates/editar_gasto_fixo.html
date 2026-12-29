@@ -36,6 +36,12 @@
     <button type="submit" class="acao">Desativar</button>
   </form>
   {% endif %}
+  {% if not tem_movimento_vinculado %}
+  <form method="post" action="{% url 'financas:excluir_gasto_fixo' gasto.pk %}" onsubmit="return confirm('{% if meses_pagos %}Excluir {{ gasto.descricao|escapejs }} de vez? Este cadastro já foi pago em {{ meses_pagos }} {% if meses_pagos == 1 %}mês{% else %}meses{% endif %} e todo o histórico dele será apagado. Para manter o histórico, use Desativar.{% else %}Excluir {{ gasto.descricao|escapejs }} de vez? O cadastro e os lançamentos previstos dele serão apagados.{% endif %}');">
+    {% csrf_token %}
+    <button type="submit" class="acao acao-perigo">Excluir</button>
+  </form>
+  {% endif %}
 </div>
 
 <p class="voltar"><a href="{% url 'financas:previstos' %}">Voltar para o mês</a></p>

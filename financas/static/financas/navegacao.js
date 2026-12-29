@@ -519,6 +519,361 @@
     }
   });
 
+  // Folha de ações da tela Mês: segurar no item (celular), botão "⋯" ou clique direito (PC).
+  (function iniciarAcoesDoMes() {
+    var ROTULOS_TIPO = {
+      fixo: "Gasto fixo",
+      variavel: "Gasto variável",
+      entrada: "Entrada fixa",
+      parcela: "Gasto parcelado ou pontual",
+    };
+    var TEMPO_FEEDBACK_MS = 110;
+    var TEMPO_SEGURAR_MS = 450;
+    var TOLERANCIA_MOVIMENTO_PX = 10;
+
+    var toqueAtivo = null;
+    var timerFeedback = null;
+    var timerSegurar = null;
+    var bloqueioCliqueAte = 0;
+    var itemBloqueado = null;
+    var itemAtual = null;
+
+    function cancelarToque() {
+      clearTimeout(timerFeedback);
+      clearTimeout(timerSegurar);
+      timerFeedback = null;
+      timerSegurar = null;
+      if (toqueAtivo && toqueAtivo.item) {
+        toqueAtivo.item.classList.remove("segurando");
+      }
+      toqueAtivo = null;
+    }
+
+    function obterDialog() {
+      return document.getElementById("mes-acoes-dialog");
+    }
+
+    function mostrarEstagio(dialog, nome) {
+      var menu = dialog.querySelector('[data-estagio="menu"]');
+      var confirmar = dialog.querySelector('[data-estagio="confirmar"]');
+      if (menu) menu.hidden = nome !== "menu";
+      if (confirmar) confirmar.hidden = nome !== "confirmar";
+    }
+
+    function abrirFolha(item) {
+      var dialog = obterDialog();
+      if (!dialog || !item) return;
+
+      itemAtual = {
+        titulo: item.dataset.itemTitulo || "",
+        tipo: item.dataset.itemTipo || "fixo",
+        editarUrl: item.dataset.itemEditarUrl || "",
+        desativarUrl: item.dataset.itemDesativarUrl || "",
+        excluirUrl: item.dataset.itemExcluirUrl || "",
+        mesesPagos: parseInt(item.dataset.itemMesesPagos || "0", 10) || 0,
+        mes: item.dataset.itemMes || "",
+      };
+
+      var elTipo = dialog.querySelector("[data-folha-tipo]");
+      var elTitulo = dialog.querySelector("[data-folha-titulo]");
+      var elEditar = dialog.querySelector("[data-folha-editar]");
+      var elDesativar = dialog.querySelector("[data-folha-desativar]");
+      var elExcluir = dialog.querySelector("[data-folha-excluir]");
+      var elBloqueio = dialog.querySelector("[data-folha-bloqueio]");
+
+      if (elTipo) {
+        elTipo.textContent = ROTULOS_TIPO[itemAtual.tipo] || "Gasto previsto";
+      }
+      if (elTitulo) elTitulo.textContent = itemAtual.titulo;
+      if (elEditar) {
+        elEditar.href = itemAtual.editarUrl || "#";
+        elEditar.hidden = !itemAtual.editarUrl;
+      }
+      if (elDesativar) {
+        elDesativar.hidden = !itemAtual.desativarUrl;
+      }
+      if (elExcluir) {
+        elExcluir.hidden = !itemAtual.excluirUrl;
+        elExcluir.textContent =
+          itemAtual.tipo === "parcela" ? "Excluir" : "Excluir de vez";
+      }
+      if (elBloqueio) {
+        elBloqueio.hidden = Boolean(itemAtual.excluirUrl);
+      }
+
+      mostrarEstagio(dialog, "menu");
+      if (!dialog.open) {
+        if (typeof dialog.showModal === "function") {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute("open", "");
+        }
+      }
+    }
+
+    function abrirConfirmacao(modo) {
+      var dialog = obterDialog();
+      if (!dialog || !itemAtual) return;
+
+      var elMensagem = dialog.querySelector("[data-folha-mensagem]");
+      var formAlt = dialog.querySelector("[data-folha-form-alternativo]");
+      var btnAlt = dialog.querySelector("[data-folha-botao-alternativo]");
+      var formPrin = dialog.querySelector("[data-folha-form-principal]");
+      var btnPrin = dialog.querySelector("[data-folha-botao-principal]");
+
+      dialog.querySelectorAll("[data-folha-mes]").forEach(function (campo) {
+        campo.value = itemAtual.mes;
+      });
+
+      if (modo === "desativar") {
+        if (elMensagem) {
+          elMensagem.textContent =
+            'Desativar "' +
+            itemAtual.titulo +
+            '"? Para de gerar nos próximos meses e remove o item aberto deste mês, mantendo o histórico.';
+        }
+        if (formAlt) formAlt.hidden = true;
+        if (formPrin) formPrin.action = itemAtual.desativarUrl;
+        if (btnPrin) {
+          btnPrin.textContent = "Desativar";
+          btnPrin.className = "botao-primario";
+        }
+      } else {
+        if (itemAtual.tipo === "parcela") {
+          if (elMensagem) {
+            elMensagem.textContent =
+              'Excluir "' +
+              itemAtual.titulo +
+              '"? Somente este item será apagado deste mês.';
+          }
+          if (formAlt) formAlt.hidden = true;
+          if (btnPrin) btnPrin.textContent = "Excluir";
+        } else if (itemAtual.mesesPagos > 0) {
+          var qtd =
+            itemAtual.mesesPagos === 1
+              ? "1 mês"
+              : itemAtual.mesesPagos + " meses";
+          var verbo = itemAtual.tipo === "entrada" ? "marcada" : "pago";
+          if (elMensagem) {
+            elMensagem.textContent =
+              "Este cadastro já foi " +
+              verbo +
+              " em " +
+              qtd +
+              ". Excluir de vez apaga o cadastro e todo o histórico. Para manter o histórico, escolha Só desativar.";
+          }
+          if (formAlt && itemAtual.desativarUrl) {
+            formAlt.action = itemAtual.desativarUrl;
+            formAlt.hidden = false;
+            if (btnAlt) btnAlt.textContent = "Só desativar";
+          } else if (formAlt) {
+            formAlt.hidden = true;
+          }
+          if (btnPrin) btnPrin.textContent = "Excluir de vez";
+        } else {
+          if (elMensagem) {
+            elMensagem.textContent =
+              'Excluir "' +
+              itemAtual.titulo +
+              '" de vez? O cadastro e este item do mês serão apagados.';
+          }
+          if (formAlt) formAlt.hidden = true;
+          if (btnPrin) btnPrin.textContent = "Excluir de vez";
+        }
+        if (formPrin) formPrin.action = itemAtual.excluirUrl;
+        if (btnPrin) {
+          btnPrin.className = "folha-acao folha-acao-perigo-solido";
+        }
+      }
+
+      mostrarEstagio(dialog, "confirmar");
+    }
+
+    function fecharFolha() {
+      bloqueioCliqueAte = 0;
+      itemBloqueado = null;
+      var dialog = obterDialog();
+      if (!dialog) return;
+      if (dialog.open) {
+        if (typeof dialog.close === "function") {
+          dialog.close();
+        } else {
+          dialog.removeAttribute("open");
+        }
+      }
+    }
+
+    // Long-press nos itens da lista do Mês.
+    document.addEventListener(
+      "pointerdown",
+      function (evento) {
+        if (evento.button && evento.button !== 0) return;
+        var alvo = evento.target;
+        if (!alvo || !alvo.closest) return;
+        if (alvo.closest("button, a, input, .variavel-valor-form")) return;
+        var item = alvo.closest("li[data-acoes-item]");
+        if (!item) return;
+
+        cancelarToque();
+        toqueAtivo = {
+          item: item,
+          x: evento.clientX,
+          y: evento.clientY,
+        };
+        timerFeedback = setTimeout(function () {
+          if (toqueAtivo && toqueAtivo.item === item) {
+            item.classList.add("segurando");
+          }
+        }, TEMPO_FEEDBACK_MS);
+        timerSegurar = setTimeout(function () {
+          if (!toqueAtivo || toqueAtivo.item !== item) return;
+          cancelarToque();
+          bloqueioCliqueAte = Date.now() + 450;
+          itemBloqueado = item;
+          if (navigator.vibrate) {
+            try {
+              navigator.vibrate(12);
+            } catch (_) {}
+          }
+          abrirFolha(item);
+        }, TEMPO_SEGURAR_MS);
+      },
+      { passive: true }
+    );
+
+    document.addEventListener(
+      "pointermove",
+      function (evento) {
+        if (!toqueAtivo) return;
+        var dx = evento.clientX - toqueAtivo.x;
+        var dy = evento.clientY - toqueAtivo.y;
+        if (Math.hypot(dx, dy) > TOLERANCIA_MOVIMENTO_PX) {
+          cancelarToque();
+        }
+      },
+      { passive: true }
+    );
+
+    document.addEventListener("pointerup", cancelarToque, { passive: true });
+    document.addEventListener("pointercancel", cancelarToque, {
+      passive: true,
+    });
+    window.addEventListener("scroll", cancelarToque, { passive: true });
+
+    // Bloqueia o click que o navegador dispara ao soltar o dedo após segurar,
+    // evitando marcar o checkbox "Pago" por acidente.
+    document.addEventListener(
+      "click",
+      function (evento) {
+        if (Date.now() < bloqueioCliqueAte && itemBloqueado) {
+          var alvo = evento.target;
+          if (
+            alvo &&
+            alvo.closest &&
+            !alvo.closest("button[data-abrir-acoes-item]") &&
+            alvo.closest("li[data-acoes-item]") === itemBloqueado
+          ) {
+            evento.preventDefault();
+            evento.stopImmediatePropagation();
+            bloqueioCliqueAte = 0;
+            itemBloqueado = null;
+          }
+        }
+      },
+      true
+    );
+
+    // Clique direito no PC e long-press nativo no celular abrem a nossa folha.
+    document.addEventListener("contextmenu", function (evento) {
+      var alvo = evento.target;
+      if (!alvo || !alvo.closest) return;
+      if (alvo.closest("input, textarea")) return;
+      var item = alvo.closest("li[data-acoes-item]");
+      if (!item) return;
+      evento.preventDefault();
+      cancelarToque();
+      abrirFolha(item);
+    });
+
+    // Botões da folha e botão discreto "⋯".
+    document.addEventListener("click", function (evento) {
+      var alvo = evento.target;
+      if (!alvo || !alvo.closest) return;
+
+      var btnAbrir = alvo.closest("button[data-abrir-acoes-item]");
+      if (btnAbrir) {
+        var item = btnAbrir.closest("li[data-acoes-item]");
+        if (item) abrirFolha(item);
+        return;
+      }
+
+      var dialog = obterDialog();
+      if (!dialog || !dialog.open) return;
+
+      if (alvo === dialog) {
+        fecharFolha();
+        return;
+      }
+      if (alvo.closest("[data-folha-fechar]")) {
+        fecharFolha();
+        return;
+      }
+      if (alvo.closest("[data-folha-voltar]")) {
+        mostrarEstagio(dialog, "menu");
+        return;
+      }
+      if (alvo.closest("[data-folha-desativar]")) {
+        abrirConfirmacao("desativar");
+        return;
+      }
+      if (alvo.closest("[data-folha-excluir]")) {
+        abrirConfirmacao("excluir");
+        return;
+      }
+      if (alvo.closest("[data-folha-editar]")) {
+        fecharFolha();
+      }
+    });
+
+    // Envia a exclusão ou desativação via HTMX no #painel-mes (sem reload).
+    document.addEventListener(
+      "submit",
+      function (evento) {
+        var form = evento.target;
+        if (!form || !form.matches || !form.matches(".folha-acoes-form"))
+          return;
+        var url = form.getAttribute("action");
+        if (!url) {
+          evento.preventDefault();
+          return;
+        }
+        if (!window.htmx || typeof window.htmx.ajax !== "function") {
+          fecharFolha();
+          return;
+        }
+        evento.preventDefault();
+        evento.stopImmediatePropagation();
+        var dialog = obterDialog();
+        var campoCsrf =
+          form.querySelector('input[name="csrfmiddlewaretoken"]') ||
+          (dialog && dialog.querySelector("[data-mes-csrf]"));
+        var campoMes = form.querySelector('input[name="mes"]');
+        var valores = {};
+        if (campoCsrf) valores.csrfmiddlewaretoken = campoCsrf.value;
+        if (campoMes && campoMes.value) valores.mes = campoMes.value;
+
+        fecharFolha();
+        limparCache();
+        window.htmx.ajax("POST", url, {
+          target: "#painel-mes",
+          swap: "outerHTML",
+          values: valores,
+        });
+      },
+      true
+    );
+  })();
+
   // Ao voltar para o app após mais de 30s em segundo plano, limpa cache para ver dados da outra pessoa.
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
